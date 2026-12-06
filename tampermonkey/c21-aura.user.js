@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.7.0
+// @version      1.8.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -28,7 +28,8 @@
     supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrdnB6eXpscmFwem9oanV3Z3hpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1ODY1OTksImV4cCI6MjExMjE2MjU5OX0.YXx0a_9jPYFpvbGwABTAMeCrqawz2hl3j-xJaF_BS3c',
     table: 'propiedades',
     dashboardUrl: 'https://century-21-aura.vercel.app/',
-    agentName: '',        // se guarda en "captado_por" para filtrar "mis propiedades"
+    agentName: 'Noelia Cuellar', // asesora dueña de las propiedades (se guarda en "captado_por")
+    onlyMine: true,       // capturar y enviar SOLO las propiedades de agentName
     fastMode: true,       // más filas por página + sin animaciones
     perPage: 200,         // filas a pedir por página en las tablas
     autoSend: true,       // enviar a Supabase automáticamente tras cada captura
@@ -44,7 +45,7 @@
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
 
   /* Versión (debe coincidir con @version de la cabecera) */
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const UPDATE_SOURCES = [
     'https://century-21-aura.vercel.app/c21-aura.user.js',
     'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
@@ -56,6 +57,10 @@
     ? 'cargador' : typeof GM_getValue === 'function' ? 'tampermonkey' : 'marcador';
   const LOADER_VERSION = typeof C21_LOADER !== 'undefined' ? C21_LOADER.version : typeof GM_info !== 'undefined' && RUN_MODE === 'cargador' ? GM_info.script.version : null;
   const saveCfg = () => GM.set('config', cfg);
+  if (!cfg.migrated18) { // v1.8: solo las propiedades de Noelia Cuellar; limpiar capturas antiguas (incluían clientes)
+    cfg.agentName = cfg.agentName || DEFAULTS.agentName; cfg.onlyMine = true; cfg.migrated18 = true; saveCfg();
+    GM.set('items', {});
+  }
   if (!cfg.migrated17) { cfg.autoSend = true; cfg.migrated17 = true; saveCfg(); } // v1.7: la llave va al dashboard, el envío es automático
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   if (W.C21Aura) { if (W.C21Aura.open) W.C21Aura.open(); return; } // ya cargado (p. ej. marcador pulsado dos veces)
@@ -98,10 +103,10 @@
     c21_id: ['id', 'idpropiedad', 'propiedadid', 'propertyid', 'listingid', 'idinmueble', 'inmuebleid', 'idlisting'],
     codigo: ['codigo', 'code', 'cod', 'referencia', 'reference', 'ref', 'mls', 'mlsid', 'listingcode', 'codigopropiedad', 'codigointerno', 'clave'],
     titulo: ['titulo', 'title', 'nombre', 'name', 'headline', 'descripcioncorta', 'nombrepropiedad'],
-    tipo: ['tipo', 'tipopropiedad', 'propertytype', 'type', 'tipoinmueble', 'categoria', 'tipodepropiedad', 'subtipo', 'clase'],
-    operacion: ['operacion', 'tipooperacion', 'transaction', 'transactiontype', 'operation', 'negocio', 'tipodeoperacion', 'modalidad'],
+    tipo: ['subtipopro', 'subtipopropiedad', 'subtipopropiedadtans', 'tipopro', 'tipo', 'tipopropiedad', 'propertytype', 'type', 'tipoinmueble', 'categoria', 'tipodepropiedad', 'subtipo', 'clase'],
+    operacion: ['tipoope', 'tipooper', 'operacion', 'tipooperacion', 'transaction', 'transactiontype', 'operation', 'negocio', 'tipodeoperacion', 'modalidad'],
     estado: ['estado', 'status', 'estatus', 'situacion', 'estadopropiedad', 'estadolisting'],
-    precio: ['precio', 'price', 'valor', 'precioventa', 'precioalquiler', 'listprice', 'monto', 'preciolista', 'preciousd', 'preciopublicado'],
+    precio: ['precio', 'price', 'valor', 'precioventa', 'preciorenta', 'precioalquiler', 'listprice', 'monto', 'preciolista', 'preciousd', 'preciopublicado'],
     moneda: ['moneda', 'currency', 'divisa', 'tipomoneda'],
     direccion: ['direccion', 'address', 'calle', 'ubicacion', 'domicilio', 'direccioncompleta'],
     distrito: ['distrito', 'district', 'barrio', 'colonia', 'zona', 'localidad', 'urbanizacion'],
@@ -112,18 +117,26 @@
     dormitorios: ['dormitorios', 'habitaciones', 'recamaras', 'bedrooms', 'cuartos', 'dorm', 'ambientes'],
     banos: ['banos', 'bathrooms', 'baths', 'banoscompletos'],
     cocheras: ['cocheras', 'estacionamientos', 'parking', 'garage', 'garajes', 'parqueos', 'cochera'],
-    agente: ['agente', 'asesor', 'agent', 'broker', 'captador', 'agentname', 'nombreagente', 'asesorcomercial', 'responsable'],
+    agente: ['asesorexc', 'asesorexclusiva', 'nombreasesor', 'agente', 'asesor', 'agent', 'broker', 'captador', 'agentname', 'nombreagente', 'asesorcomercial', 'responsable'],
     url: ['url', 'link', 'enlace', 'href', 'permalink'],
     imagen_url: ['imagen', 'image', 'foto', 'photo', 'thumbnail', 'portada', 'img', 'mainimage', 'fotoprincipal', 'imagenprincipal', 'thumb'],
     fecha_publicacion: ['fechapublicacion', 'fecha', 'createdat', 'fechaalta', 'publishedat', 'fechacreacion', 'date', 'fechaingreso', 'fechaderegistro'],
   };
   const KEYMAP = {};
   for (const [col, list] of Object.entries(SYNONYMS)) for (const s of list) KEYMAP[s] = KEYMAP[s] || col;
+  // Campos que NO deben confundirse con columnas principales (cierres, ids internos, personas)
+  const IGNORE = new Set(['agentecolocador', 'nombreasesorcierre', 'preciocierre', 'monedacierre', 'fechacierre', 'claveinterna', 'claveoficina',
+    'idasesorvendedor', 'idasesorcomprador', 'idasesorexclusiva', 'idasesor', 'nombrevendedor', 'nombrecomprador', 'clienteexc', 'clientecierre',
+    'tipooperaciontrans', 'tipopropiedadtrans', 'tipodecontratotrans', 'tipocont', 'tipocontr', 'tipocontrato', 'tipodecontrato', 'afiliadoscompartida', 'compartidocon', 'compartidoconc21']);
+  // Datos personales de clientes: nunca se guardan
+  const PII = /e-?mail|correo|celular|telefono|tel(casa|ofna|efono)|^tel|whats|vendedor|comprador|cliente|propietario|dni|documento|nacimiento/i;
+  const SKIP_PATHS = /^\/(clientes|contactos|desarrollos|pipelines|usuarios|agenda|calendario|tareas|leads|prospectos)(\/|$)/i;
 
   function mapKey(key) {
     const parts = String(key).split('.');
     const full = norm(parts.join(''));
     const last = norm(parts[parts.length - 1]);
+    if (IGNORE.has(full) || IGNORE.has(last)) return null;
     if (KEYMAP[full]) return KEYMAP[full];
     if (KEYMAP[last]) return KEYMAP[last];
     // coincidencias parciales para cabeceras tipo "Precio (US$)"
@@ -198,25 +211,46 @@
   }
 
   /** Convierte un objeto cualquiera (JSON o fila de tabla) en registro normalizado. */
+  const pretty = (v) => {
+    const t = String(v || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase();
+    const fix = { com: 'comercial', hab: 'habitacional', enpromocion: 'en promoción', 'en promocion': 'en promoción' };
+    const out = fix[t] || fix[t.replace(/\s/g, '')] || t;
+    return out ? out.charAt(0).toUpperCase() + out.slice(1) : null;
+  };
+  /** ¿El registro pertenece a la asesora configurada? Busca su nombre en los campos de asesor/agente. */
+  function isMine(flat) {
+    const tokens = norm(cfg.agentName || '').length ? String(cfg.agentName).split(/\s+/).map(norm).filter((t) => t.length >= 3) : [];
+    if (!tokens.length) return true;
+    const who = Object.entries(flat).filter(([k, v]) => v && typeof v !== 'object' && /asesor|agente|colocador|captador|responsable|usuario/i.test(k) && !/^id/.test(norm(k)) && !/^\d+$/.test(String(v)))
+      .map(([, v]) => norm(v)).join(' ');
+    return tokens.every((t) => who.includes(t));
+  }
+
   function normalize(raw, origen) {
-    const flat = flatten(raw);
+    const flatAll = flatten(raw);
+    if (cfg.onlyMine && !isMine(flatAll)) return null;
+    const pageUrl = String(flatAll.url || flatAll.link || '');
+    if (/\/(clientes|contactos|desarrollos|pipelines)\//i.test(pageUrl)) return null;
+    const flat = {};
+    for (const [k, v] of Object.entries(flatAll)) if (!PII.test(k)) flat[k] = v;
     const rec = {};
     let mapped = 0;
     for (const [k, v] of Object.entries(flat)) {
       const col = mapKey(k);
-      if (!col || v == null || v === '' || rec[col] != null) continue;
+      if (!col || v == null || v === '') continue;
+      if (rec[col] != null && !(col === 'moneda' && rec._monedaSimbolo)) continue; // la columna Moneda corrige al símbolo "$"
       mapped++;
       switch (col) {
         case 'precio':
           rec.precio = parseNumber(v);
-          if (!rec.moneda) rec.moneda = parseCurrency(v);
+          if (!rec.moneda) { rec.moneda = parseCurrency(v); rec._monedaSimbolo = true; }
           break;
         case 'area_total': case 'area_construida': case 'banos':
           rec[col] = parseNumber(v); break;
         case 'dormitorios': case 'cocheras': {
           const n = parseNumber(v); rec[col] = n == null ? null : Math.round(n); break;
         }
-        case 'moneda': rec.moneda = parseCurrency(v) || textOf(v); break;
+        case 'moneda': rec.moneda = parseCurrency(v) || textOf(v); delete rec._monedaSimbolo; break;
         case 'fecha_publicacion': rec.fecha_publicacion = parseDate(v); break;
         case 'url': case 'imagen_url': rec[col] = absUrl(textOf(v)); break;
         case 'c21_id': case 'codigo': rec[col] = String(textOf(v) ?? v).trim(); break;
@@ -229,13 +263,34 @@
       if (/alquiler|rent|arriendo/.test(blob)) rec.operacion = 'Alquiler';
       else if (/venta|sale|vende/.test(blob)) rec.operacion = 'Venta';
     }
-    if (rec.operacion) rec.operacion = /alqu|rent|arri/i.test(rec.operacion) ? 'Alquiler' : /vent|sale/i.test(rec.operacion) ? 'Venta' : rec.operacion;
+    if (rec.operacion) rec.operacion = /alqu|rent|arri/i.test(rec.operacion) ? 'Alquiler' : /vent|sale/i.test(rec.operacion) ? 'Venta' : pretty(rec.operacion);
+    const sub = Object.entries(flat).find(([k, v]) => /^subtipo/.test(norm(k)) && v && typeof v !== 'object');
+    if (sub) rec.tipo = sub[1]; // el subtipo (departamento, casa, local…) es más útil que "habitacional"
+    if (rec.tipo) rec.tipo = pretty(rec.tipo);
+    if (rec.precio === 0) delete rec.precio; // "$0.00" = sin precio
+    // "Calle 123, La Victoria, Lima, Lima" → distrito / provincia / departamento
+    if (rec.direccion && !rec.distrito) {
+      const parts = rec.direccion.split(',').map((x) => x.trim()).filter((x) => x && !/^per[uú]$/i.test(x));
+      if (parts.length >= 4) { rec.departamento = rec.departamento || parts.at(-1); rec.provincia = rec.provincia || parts.at(-2); rec.distrito = parts.at(-3); }
+    }
+    if (rec.estado) rec.estado = pretty(rec.estado);
+    if (rec.agente) rec.agente = rec.agente.replace(/\s+/g, ' ').trim();
+    // Código "43948--66Id: 43948" → código 43948--66 e ID 43948
+    if (rec.codigo) {
+      const m = rec.codigo.match(/^(\d+)--\d+/);
+      rec.codigo = rec.codigo.replace(/\s*Id:\s*\d+\s*$/i, '').trim();
+      if (/^-*\d*-*$/.test(rec.codigo) && !/^\d+--\d+$/.test(rec.codigo)) delete rec.codigo; // "--66" (borrador sin código)
+      if (m && (!rec.c21_id || /--|Id:/i.test(rec.c21_id))) rec.c21_id = m[1];
+    }
+    const urlId = rec.url && (rec.url.match(/\/propiedades\/(?:ver|detalle|editar|show)\/(\d+)/i) || [])[1];
+    if (urlId && (!rec.c21_id || /\D/.test(rec.c21_id))) rec.c21_id = urlId;
     const useful = ['precio', 'direccion', 'distrito', 'tipo', 'dormitorios', 'area_total', 'codigo', 'titulo', 'operacion'].filter((c) => rec[c] != null).length;
     if (useful < 2) return null;
     if (!rec.c21_id) rec._weak = true;
     if (!rec.c21_id) rec.c21_id = rec.codigo || (rec.url && (rec.url.match(/\/(\d{3,})(?:[/?#]|$)/) || [])[1]) || 'h' + hash([rec.titulo, rec.direccion, rec.precio, rec.tipo].join('|'));
     rec.c21_id = String(rec.c21_id);
-    if (cfg.agentName) rec.captado_por = cfg.agentName;
+    if (cfg.agentName && (!cfg.onlyMine || isMine(flatAll))) rec.captado_por = cfg.agentName;
+    delete rec._monedaSimbolo;
     rec.origen = origen;
     rec.raw = flat;
     return stripEmpty(rec);
@@ -295,6 +350,7 @@
     return out;
   }
   function ingestJSON(json, source) {
+    if (SKIP_PATHS.test(location.pathname)) return;
     let n = 0;
     for (const arr of findArrays(json)) {
       for (const obj of arr) {
@@ -464,6 +520,7 @@
   }
 
   function scanPage() {
+    if (SKIP_PATHS.test(location.pathname)) { ui.refresh(); return 0; }
     let n = 0;
     for (const o of scrapeTables()) {
       const rec = normalize(o, 'tabla');
@@ -886,14 +943,7 @@
         if (!mob.querySelector('.c21aura-topkey')) bar.insertBefore(this.keyButton(), bar.firstChild);
         placed++;
       }
-      const menu = document.querySelector('#kt_aside_menu .menu-nav, .aside-menu .menu-nav');
-      if (menu && !menu.querySelector('.c21aura-menu')) {
-        const li = document.createElement('li');
-        li.className = 'menu-item c21aura-menu';
-        li.innerHTML = `<a href="javascript:;" class="menu-link" title="Ir a mi dashboard · C21 Aura v${VERSION}"><span class="svg-icon menu-icon">${KEY_SVG}</span><span class="menu-text">Mi dashboard <small style="opacity:.6">v${VERSION}</small></span></a>`;
-        li.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); goDashboard(); });
-        menu.insertBefore(li, menu.firstChild);
-      }
+      document.querySelectorAll('.c21aura-menu').forEach((m) => m.remove()); // una sola llave (la de la cabecera)
       // Sin cabecera reconocible: una franja con la llave justo encima de la sección
       if (!placed && !document.querySelector('.c21aura-strip')) {
         const strip = document.createElement('div');

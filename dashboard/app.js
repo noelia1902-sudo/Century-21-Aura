@@ -16,7 +16,34 @@
     page: 0,
     pageSize: 50,
   };
-  const FILTERS = { op: 'operacion', tipo: 'tipo', dist: 'distrito', estado: 'estado', captado: 'captado_por' };
+  const FILTERS = { op: 'operacion', tipo: 'tipo', dist: 'distrito', estado: 'estado' };
+
+  /* Solo las propiedades de la dueña (C.owner): su nombre debe estar en el asesor/agente */
+  const ownerTokens = String(C.owner || '').split(/\s+/).map(norm).filter((t) => t.length >= 3);
+  function isMine(r) {
+    if (!ownerTokens.length) return true;
+    if (/\/(clientes|contactos|desarrollos|pipelines)\//i.test(r.url || '')) return false;
+    if (!/\/propiedades\//i.test(r.url || '') && !/\d{3,}/.test(String(r.c21_id))) return false; // fichas sueltas (no son propiedades)
+    const raw = r.raw || {};
+    const who = norm([r.agente, raw.nombreAsesor, raw['Asesor Exc.'], raw['Agente Colocador'], raw.nombreAsesorCierre].filter(Boolean).join(' '));
+    return ownerTokens.every((t) => who.includes(t));
+  }
+  /* Distrito/provincia desde "Calle 123, La Victoria, Lima, Lima" si no vinieron por separado */
+  function enrich(r) {
+    if (r.direccion && !r.distrito) {
+      const p = r.direccion.split(',').map((x) => x.trim()).filter((x) => x && !/^per[uú]$/i.test(x));
+      if (p.length >= 4) { r.distrito = p.at(-3); r.provincia = r.provincia || p.at(-2); r.departamento = r.departamento || p.at(-1); }
+    }
+    const raw = r.raw || {};
+    const pretty = (v) => { const t = String(v).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase(); const f = { com: 'comercial', 'en promocion': 'en promoción' }[t] || t; return f.charAt(0).toUpperCase() + f.slice(1); };
+    const st = raw.subtipoPropiedad || raw['SubTipo Pro.']; if (st) r.tipo = pretty(st);
+    if (r.estado) r.estado = pretty(r.estado);
+    const mon = raw.moneda || raw.Moneda; if (mon && /^(USD|PEN|EUR)$/i.test(mon)) r.moneda = mon.toUpperCase(); // la columna Moneda manda sobre el símbolo "$"
+    if (r.precio === 0) r.precio = null;
+    if (/^(venta|alquiler)$/i.test(r.tipo || '')) r.tipo = null; // dato mal mapeado por versiones antiguas
+    if (r.codigo) { r.codigo = r.codigo.replace(/\s*Id:\s*\d+\s*$/i, '').trim(); if (!/^\d/.test(r.codigo)) r.codigo = null; }
+    return r;
+  }
 
   /* ---------------- Datos ---------------- */
   async function load() {
@@ -34,8 +61,17 @@
         if (body.length < step) break;
       }
       $('#setup').hidden = true;
-      state.all = rows;
-      setStatus(`${rows.length} propiedades · ${new Date().toLocaleTimeString('es-PE')}`);
+      // Un registro por propiedad (ID numérico), solo las de la dueña
+      const byId = new Map();
+      const mine = rows.filter(isMine).map(enrich).sort((a, b) => (a.origen === 'api' ? -1 : 0) - (b.origen === 'api' ? -1 : 0)); // los datos de la API primero
+      for (const r of mine) {
+        const id = (String(r.c21_id).match(/Id:\s*(\d+)/i) || String(r.c21_id).match(/^(\d+)/) || [])[1] || r.c21_id;
+        r.c21_id = id;
+        const prev = byId.get(id);
+        byId.set(id, prev ? Object.assign({}, r, Object.fromEntries(Object.entries(prev).filter(([, v]) => v != null))) : r);
+      }
+      state.all = [...byId.values()];
+      setStatus(`${state.all.length} propiedades · ${new Date().toLocaleTimeString('es-PE')}`);
     } catch (e) {
       state.all = [];
       showSetup(e);
@@ -57,7 +93,9 @@
          <li>Vuelve aquí y pulsa <b>Actualizar</b>.</li></ol>`
       : `<h2 style="margin-top:0">No se pudieron leer los datos</h2><p>${esc(e.message)}</p>`;
   }
-  const setStatus = (t) => { $('#status').textContent = t; $('#sub').textContent = t.includes('propiedades') ? t.split('·')[0] + '· Mis propiedades' : 'Mis propiedades'; };
+  const ownerLabel = C.owner ? `Mis propiedades · ${C.owner}` : 'Mis propiedades';
+  const setStatus = (t) => { $('#status').textContent = t; $('#sub').textContent = t.includes('propiedades') ? `${ownerLabel} · ${t.split('·')[0].trim()}` : ownerLabel; };
+  document.title = `Century 21 Aura · ${ownerLabel}`;
 
   /* ---------------- Filtros ---------------- */
   function fillFilters() {
@@ -68,8 +106,6 @@
       sel.length = 1;
       for (const v of vals) sel.add(new Option(v, v));
       sel.value = vals.includes(keep) ? keep : '';
-      // "Mis propiedades": si solo hay un agente que capturó, se preselecciona
-      if (id === 'captado' && !sel.value && vals.length === 1) sel.value = vals[0];
     }
   }
   function filtered() {
@@ -84,7 +120,41 @@
   }
 
   /* ---------------- Render ---------------- */
+  /* ---------------- Resumen: ingresaron hoy ---------------- */
+  const dayKey = (d) => { const x = new Date(d); return isNaN(x) ? null : `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
+  const todayKey = () => dayKey(new Date());
+  // "Ingresó hoy": se registró hoy en 21Online (fecha de publicación) o llegó hoy por primera vez al dashboard
+  const ingreso = (r) => {
+    const pub = r.fecha_publicacion ? new Date(r.fecha_publicacion + 'T12:00:00') : null;
+    if (pub && dayKey(pub) === todayKey()) return pub;
+    return r.created_at ? new Date(r.created_at) : pub;
+  };
+  function renderToday() {
+    const all = state.all.map((r) => ({ r, t: ingreso(r) })).filter((x) => x.t).sort((a, b) => b.t - a.t);
+    const hoy = all.filter((x) => dayKey(x.t) === todayKey());
+    const fechaHoy = new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const list = (hoy.length ? hoy : all.slice(0, 5));
+    const sum = (arr, mon) => arr.filter((x) => x.r.precio > 0 && (x.r.moneda || 'USD') === mon).reduce((s, x) => s + Number(x.r.precio), 0);
+    const usd = sum(hoy, 'USD'), pen = sum(hoy, 'PEN');
+    const venta = hoy.filter((x) => x.r.operacion === 'Venta').length, alq = hoy.filter((x) => x.r.operacion === 'Alquiler').length;
+    const item = ({ r, t }) => `<div class="today-item" data-id="${esc(r.c21_id)}">
+        <span class="hr">${esc(hoy.length ? t.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : t.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }))}</span>
+        <span class="ti"><div>${hoy.length ? '<span class="today-new">NUEVA</span>' : ''}${opTag(r.operacion)} <b>${esc(r.tipo || 'Propiedad')}</b> · ${esc(r.distrito || '')}</div>
+          <div class="muted">${esc(r.codigo || r.c21_id)} · ${esc(r.direccion || '')}</div></span>
+        <span class="pr">${esc(money(r.precio, r.moneda))}</span></div>`;
+    $('#today').innerHTML = `
+      <div class="today-head"><h2>${hoy.length ? `Ingresaron hoy: ${hoy.length} ${hoy.length === 1 ? 'propiedad' : 'propiedades'}` : 'Hoy no ingresaron propiedades nuevas'}</h2>
+        <span class="muted">${esc(fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1))}${hoy.length ? '' : ' · últimas ingresadas'}</span></div>
+      ${hoy.length ? `<div class="today-stats">
+        <div><b>${venta}</b>en venta</div><div><b>${alq}</b>en alquiler</div>
+        ${usd ? `<div><b>US$ ${esc(compact.format(usd))}</b>valor en dólares</div>` : ''}
+        ${pen ? `<div><b>S/ ${esc(compact.format(pen))}</b>valor en soles</div>` : ''}</div>` : ''}
+      <div class="today-list">${list.map(item).join('') || '<div class="muted">Aún no hay propiedades.</div>'}</div>`;
+    $('#today').querySelectorAll('[data-id]').forEach((el) => el.addEventListener('click', () => openDetail(el.dataset.id)));
+  }
+
   function render() {
+    renderToday();
     const rows = filtered();
     renderKpis(rows);
     renderBars('#ch-dist', groupCount(rows, 'distrito').slice(0, 10), (v) => nf.format(v), 'dist');

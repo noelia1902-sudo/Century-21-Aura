@@ -48,11 +48,18 @@ Cómo funciona el cargador:
 - **Marcador (cualquier navegador):** copia el contenido de `tampermonkey/bookmarklet.txt` (o pulsa **Copiar marcador** en el dashboard), crea un marcador con ese texto como URL y llámalo `C21Aura`. Dentro de 21Online escribe «C21Aura» en la barra de direcciones y tócalo. También descarga la última versión desde GitHub cada vez.
 
 ## 4. Uso diario
-- **🔑 Llave en la cabecera** de 21Online (escritorio y celular) y opción **Mi dashboard** en el menú lateral: con un clic **envía lo pendiente a Supabase y abre tu dashboard** (https://century-21-aura.vercel.app/) en otra pestaña.
-- No hay ventanas ni desplegables: el script **captura y envía solo** mientras navegas por 21Online (modo rápido: hasta 200 filas por página).
-- La insignia de la llave muestra cuántas propiedades hay capturadas (en rojo: pendientes de enviar).
-- El dashboard se actualiza solo al volver a su pestaña.
-- Herramientas avanzadas (recorrer todas las páginas, CSV, tarjetas, configuración): atajo **Alt+K** en computadora.
+- **🔑 Una sola llave** en la cabecera de 21Online (escritorio y celular): con un clic **envía lo pendiente a Supabase y abre tu dashboard** (https://century-21-aura.vercel.app/).
+- El script **solo captura las propiedades de Noelia Cuellar** (asesora en «Asesor Exc.» / «nombreAsesor»). Ignora clientes, desarrollos y pipelines, y **nunca guarda datos personales** (emails, teléfonos, compradores, vendedores).
+- Captura y envío automáticos mientras navegas por 21Online (modo rápido: hasta 200 filas por página).
+- Herramientas avanzadas (recorrer todas las páginas, CSV, configuración): atajo **Alt+K** en computadora.
+
+### Dashboard
+- Muestra **solo tus propiedades** (`owner` en `dashboard/config.js`).
+- **Ingresaron hoy**: resumen arriba con cuántas propiedades ingresaron hoy (venta/alquiler, valor en US$ y S/) y la lista con hora. Si hoy no hubo, muestra las últimas ingresadas.
+- «Ingresó hoy» = su fecha de publicación en 21Online es hoy, o llegó hoy por primera vez al dashboard.
+
+### Limpieza (una vez)
+Las versiones anteriores guardaron también clientes y propiedades de otros asesores. Ejecuta `supabase/limpieza.sql` en Supabase → SQL Editor para dejar solo tus propiedades y borrar datos personales.
 
 ### Fondo verde
 El script pinta el fondo de 21Online de verde (`#cfe8d8`); tarjetas y tablas siguen en blanco. En **⚙ Configuración** puedes elegir otro tono con el selector de color, desactivarlo, o volver con **Verde original**.
