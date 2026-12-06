@@ -1,6 +1,6 @@
 # Century 21 Aura
 
-Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guarda en **Supabase** y las muestra en un **dashboard** publicado en **Vercel**. Funciona en computadora y en celular.
+Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guarda en **Supabase** y las muestra en el **dashboard**: **https://century-21-aura.vercel.app/**. Funciona en computadora y en celular.
 
 ```
 21Online ──(script Tampermonkey / marcador)──► Supabase (tabla propiedades) ──► Dashboard Vercel
@@ -22,21 +22,25 @@ Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guar
 ## 2. Publicar el dashboard en Vercel
 1. En https://vercel.com → **Add New… → Project** → importa este repositorio de GitHub.
 2. Deja todo por defecto (Vercel lee `vercel.json`) y pulsa **Deploy**.
-3. El dashboard queda en `https://<tu-proyecto>.vercel.app`, y el script en `https://<tu-proyecto>.vercel.app/c21-aura.user.js`.
+3. Publicado en:
+   - Dashboard: https://century-21-aura.vercel.app/
+   - Cargador: https://century-21-aura.vercel.app/c21-aura-loader.user.js
+   - Extractor: https://century-21-aura.vercel.app/c21-aura.user.js
 
-## 3. Instalar el extractor (con auto-actualización desde GitHub)
-Usa el **cargador**: se instala una sola vez y cada vez que abres 21Online toma la última versión del extractor desde este repositorio. No hace falta reinstalar cuando haya cambios.
+   Cada cambio que se sube a GitHub se publica solo en Vercel, y de ahí lo toma el cargador.
+
+## 3. Instalar el extractor (con auto-actualización)
+Usa el **cargador**: se instala una sola vez y cada vez que abres 21Online toma la última versión del extractor. No hace falta reinstalar cuando haya cambios.
 
 **Computadora:** instala la extensión [Tampermonkey](https://www.tampermonkey.net/) y abre
-`https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura-loader.user.js`
-(o el enlace «cargador» del dashboard) → **Instalar**.
+**https://century-21-aura.vercel.app/c21-aura-loader.user.js** → **Instalar**.
 
 > Instala **solo el cargador** (`c21-aura-loader.user.js`), no a la vez `c21-aura.user.js`, para que el extractor no se ejecute dos veces.
 
 Cómo funciona el cargador:
 - Ejecuta al instante la copia guardada del extractor (rápido, y funciona aunque GitHub no responda).
 - Cada 5 minutos como máximo consulta GitHub; si hay versión nueva, la guarda y avisa «recarga la página».
-- Busca primero en la rama `main` y, si no existe, en `claude/peaceful-faraday-u4civh` (se configura en `BRANCHES`).
+- Fuentes en orden (`SOURCES`): tu Vercel → GitHub `main` → GitHub rama de trabajo. Si Vercel no responde, usa GitHub.
 
 **Celular:**
 - **Android:** Firefox, Edge o Kiwi + Tampermonkey (mismo cargador). Chrome Android no admite extensiones → usa el marcador.
@@ -48,7 +52,8 @@ En 21Online aparece el panel **C21 Aura** (en celular, un botón redondo abajo a
 - **Escanear página**: captura las propiedades visibles (tablas, tarjetas, fichas de detalle) y las respuestas de datos que carga la página.
 - **Recorrer páginas**: avanza página por página automáticamente capturando todo.
 - **Enviar a Supabase**: guarda/actualiza (sin duplicar; la clave es el ID de la propiedad).
-- **Ver propiedades (tarjetas)**: vista rápida y cómoda en celular, con buscador.
+- **Tarjetas**: vista rápida y cómoda en celular, con buscador.
+- **Dashboard**: abre https://century-21-aura.vercel.app/ en otra pestaña.
 - **CSV**: descarga lo capturado.
 - **⚙ Configuración**: tu nombre (marca "mis propiedades" en el dashboard), modo rápido, filas por página, envío automático.
 

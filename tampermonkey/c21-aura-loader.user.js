@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Century 21 Aura · Cargador (auto-actualiza desde GitHub)
+// @name         Century 21 Aura · Cargador (auto-actualiza desde Vercel/GitHub)
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.0.0
-// @description  Instálalo UNA vez. Descarga y ejecuta siempre la última versión del extractor C21 Aura desde GitHub.
+// @version      1.1.0
+// @description  Instálalo UNA vez. Descarga y ejecuta siempre la última versión del extractor C21 Aura (Vercel, con GitHub de respaldo).
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
 // @grant        GM_getValue
@@ -10,9 +10,12 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_download
 // @grant        unsafeWindow
+// @connect      century-21-aura.vercel.app
 // @connect      raw.githubusercontent.com
 // @connect      ukvpzyzlrapzohjuwgxi.supabase.co
 // @connect      supabase.co
+// @updateURL    https://century-21-aura.vercel.app/c21-aura-loader.user.js
+// @downloadURL  https://century-21-aura.vercel.app/c21-aura-loader.user.js
 // ==/UserScript==
 
 /*
@@ -20,7 +23,8 @@
  *  - Al abrir 21Online ejecuta al instante la copia guardada del extractor (rápido y sin depender de la red).
  *  - En segundo plano consulta GitHub; si hay una versión nueva la guarda y la usa en la siguiente carga
  *    (o de inmediato si todavía no había ninguna copia).
- *  - Prueba las ramas en orden: la primera que exista gana.
+ *  - Fuentes en orden: tu Vercel (se publica solo con cada cambio en GitHub) y, de respaldo,
+ *    GitHub directamente. La primera que responda gana.
  *  - No instales a la vez este cargador y c21-aura.user.js: usa solo uno de los dos.
  */
 (function () {
@@ -28,8 +32,12 @@
 
   const REPO = 'noelia1902-sudo/century-21-aura';
   const FILE = 'tampermonkey/c21-aura.user.js';
-  const BRANCHES = ['main', 'claude/peaceful-faraday-u4civh'];
-  const CHECK_EVERY_MIN = 5; // GitHub cachea los archivos ~5 minutos
+  const SOURCES = [
+    ['Vercel', 'https://century-21-aura.vercel.app/c21-aura.user.js'],
+    ['GitHub main', `https://raw.githubusercontent.com/${REPO}/main/${FILE}`],
+    ['GitHub rama de trabajo', `https://raw.githubusercontent.com/${REPO}/claude/peaceful-faraday-u4civh/${FILE}`],
+  ];
+  const CHECK_EVERY_MIN = 5;
 
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const cache = GM_getValue('loader_cache', null); // { code, version, branch, fetchedAt }
@@ -67,20 +75,20 @@
   }
 
   async function update() {
-    for (const branch of BRANCHES) {
+    for (const [branch, url] of SOURCES) {
       try {
-        const code = await get(`https://raw.githubusercontent.com/${REPO}/${branch}/${FILE}?t=${Date.now()}`);
+        const code = await get(`${url}?t=${Date.now()}`);
         if (!/==UserScript==/.test(code) || !/C21Aura/.test(code)) continue; // respuesta no válida
         const v = versionOf(code);
         const changed = !cache || cache.code !== code;
         GM_setValue('loader_cache', { code, version: v, branch, fetchedAt: Date.now() });
         if (changed && cache) console.info(`[C21 Aura] nueva versión v${v} descargada de "${branch}" — se usará al recargar la página.`);
-        if (!ran) run(code, 'GitHub ' + branch);
+        if (!ran) run(code, branch);
         else if (changed && cache && newer(v, cache.version)) toast(`C21 Aura v${v} disponible · recarga la página`);
         return;
       } catch (e) { /* probar la siguiente rama */ }
     }
-    if (!ran) console.warn('[C21 Aura] no se pudo descargar el extractor desde GitHub y no hay copia guardada.');
+    if (!ran) console.warn('[C21 Aura] no se pudo descargar el extractor (Vercel/GitHub) y no hay copia guardada.');
   }
 
   function toast(msg) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.2.0
+// @version      1.3.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -12,8 +12,9 @@
 // @grant        unsafeWindow
 // @connect      ukvpzyzlrapzohjuwgxi.supabase.co
 // @connect      supabase.co
-// @updateURL    https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js
-// @downloadURL  https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js
+// @connect      century-21-aura.vercel.app
+// @updateURL    https://century-21-aura.vercel.app/c21-aura.user.js
+// @downloadURL  https://century-21-aura.vercel.app/c21-aura.user.js
 // ==/UserScript==
 
 (function () {
@@ -26,6 +27,7 @@
     supabaseUrl: 'https://ukvpzyzlrapzohjuwgxi.supabase.co',
     supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVrdnB6eXpscmFwem9oanV3Z3hpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1ODY1OTksImV4cCI6MjExMjE2MjU5OX0.YXx0a_9jPYFpvbGwABTAMeCrqawz2hl3j-xJaF_BS3c',
     table: 'propiedades',
+    dashboardUrl: 'https://century-21-aura.vercel.app/',
     agentName: '',        // se guarda en "captado_por" para filtrar "mis propiedades"
     fastMode: true,       // más filas por página + sin animaciones
     perPage: 200,         // filas a pedir por página en las tablas
@@ -567,7 +569,7 @@
     if (fail) {
       const hint = /PGRST205|does not exist|schema cache/.test(lastErr) ? ' → Falta crear la tabla: ejecuta supabase/schema.sql en Supabase.' : '';
       ui.status(`⚠ ${ok} enviadas, ${fail} con error: ${lastErr}${hint}`, true);
-    } else ui.status(`✔ ${ok} propiedades guardadas en Supabase`);
+    } else ui.status(`✔ ${ok} propiedades guardadas en Supabase · ábrelas con «📊 Dashboard»`);
   }
   let autoTimer = null;
   function maybeAutoSend() {
@@ -695,7 +697,8 @@
             <button class="c21b" data-a="crawl">⏭ Recorrer páginas</button>
             <button class="c21b" data-a="csv">⬇ CSV</button>
             <button class="c21b" data-a="clear">🗑 Limpiar</button>
-            <button class="c21b cards" data-a="cards">📱 Ver propiedades (tarjetas)</button>
+            <button class="c21b" data-a="cards">📱 Tarjetas</button>
+            <button class="c21b" data-a="dash">📊 Dashboard</button>
           </div>
           <div class="c21-status" data-v="status"></div>
           <details><summary>⚙ Configuración</summary>
@@ -707,6 +710,7 @@
             <label>Supabase URL</label><input type="text" data-c="supabaseUrl">
             <label>Supabase anon key</label><input type="text" data-c="supabaseKey">
             <label>Tabla</label><input type="text" data-c="table">
+            <label>Dashboard (Vercel)</label><input type="text" data-c="dashboardUrl">
           </details>
           <details><summary>Registro</summary><div class="c21-log" data-v="log"></div></details>
         </div>`;
@@ -718,6 +722,7 @@
         const act = a.dataset.a;
         if (act === 'fab') { if (el.classList.contains('min') && !el.__dragged) { el.classList.remove('min'); GM.set('minimized', false); } return; }
         if (act === 'cards') { openCards(); return; }
+        if (act === 'dash') { window.open(cfg.dashboardUrl || DEFAULTS.dashboardUrl, '_blank', 'noopener'); return; }
         if (act === 'min') { el.classList.toggle('min'); GM.set('minimized', el.classList.contains('min')); }
         if (act === 'scan') scanPage();
         if (act === 'send') sendToSupabase();
