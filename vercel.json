@@ -1,0 +1,12 @@
+{
+  "buildCommand": "rm -rf dist && mkdir -p dist && cp -r dashboard/* dist/ && cp tampermonkey/c21-aura.user.js dist/",
+  "outputDirectory": "dist",
+  "installCommand": "echo sin dependencias",
+  "headers": [
+    { "source": "/c21-aura.user.js", "headers": [
+      { "key": "Content-Type", "value": "application/javascript; charset=utf-8" },
+      { "key": "Access-Control-Allow-Origin", "value": "*" },
+      { "key": "Cache-Control", "value": "no-cache" }
+    ] }
+  ]
+}

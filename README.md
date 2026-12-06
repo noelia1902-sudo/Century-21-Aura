@@ -1,0 +1,51 @@
+# Century 21 Aura
+
+Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guarda en **Supabase** y las muestra en un **dashboard** publicado en **Vercel**. Funciona en computadora y en celular.
+
+```
+21Online ──(script Tampermonkey / marcador)──► Supabase (tabla propiedades) ──► Dashboard Vercel
+```
+
+| Carpeta | Contenido |
+|---|---|
+| `tampermonkey/c21-aura.user.js` | Script que acelera 21Online y extrae las propiedades |
+| `supabase/schema.sql` | Tabla `propiedades` + seguridad (RLS) |
+| `dashboard/` | Dashboard estático (HTML + JS, sin dependencias) |
+| `vercel.json` | Configuración de despliegue en Vercel |
+
+## 1. Crear la tabla en Supabase (una sola vez)
+1. Entra a Supabase → tu proyecto → **SQL Editor** → **New query**.
+2. Pega el contenido de `supabase/schema.sql` y pulsa **Run**.
+
+## 2. Publicar el dashboard en Vercel
+1. En https://vercel.com → **Add New… → Project** → importa este repositorio de GitHub.
+2. Deja todo por defecto (Vercel lee `vercel.json`) y pulsa **Deploy**.
+3. El dashboard queda en `https://<tu-proyecto>.vercel.app`, y el script en `https://<tu-proyecto>.vercel.app/c21-aura.user.js`.
+
+## 3. Instalar el extractor
+**Computadora:** instala la extensión [Tampermonkey](https://www.tampermonkey.net/) y abre
+`https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js`
+(o el enlace del dashboard) → **Instalar**.
+
+**Celular:**
+- **Android:** Firefox, Edge o Kiwi + Tampermonkey (mismo enlace). Chrome Android no admite extensiones → usa el marcador.
+- **iPhone/iPad:** Safari + app *Userscripts* o Tampermonkey, o el marcador.
+- **Marcador (cualquier navegador):** en el dashboard, sección «Instalar el extractor», pulsa **Copiar marcador**, crea un marcador con ese texto como URL y llámalo `C21Aura`. Dentro de 21Online escribe «C21Aura» en la barra de direcciones y tócalo.
+
+## 4. Uso diario
+En 21Online aparece el panel **C21 Aura** (en celular, un botón redondo abajo a la derecha):
+- **Escanear página**: captura las propiedades visibles (tablas, tarjetas, fichas de detalle) y las respuestas de datos que carga la página.
+- **Recorrer páginas**: avanza página por página automáticamente capturando todo.
+- **Enviar a Supabase**: guarda/actualiza (sin duplicar; la clave es el ID de la propiedad).
+- **Ver propiedades (tarjetas)**: vista rápida y cómoda en celular, con buscador.
+- **CSV**: descarga lo capturado.
+- **⚙ Configuración**: tu nombre (marca "mis propiedades" en el dashboard), modo rápido, filas por página, envío automático.
+
+**Modo rápido** = pide hasta 200 filas por página a 21Online en lugar de 10, quita animaciones y el telón de carga, y hace las tablas desplazables en pantallas pequeñas.
+
+## Seguridad
+La clave *anon* de Supabase es pública por diseño (va dentro del script y del dashboard). Con las políticas de `schema.sql`, quien tenga la clave puede **leer, insertar y actualizar** (no borrar) la tabla. Como este repositorio es público, si tus datos son sensibles conviene hacer el repositorio privado y/o cambiar a un acceso con login de Supabase.
+
+## Notas técnicas
+- El script reconoce campos en español e inglés (precio, distrito, dormitorios, área, etc.), entiende `US$ 250.000`, `S/ 4,500`, `95,5 m²` y guarda todo el dato original en la columna `raw` (jsonb), para no perder nada aunque 21Online use nombres distintos.
+- Consola del navegador: `C21Aura.items()`, `C21Aura.scan()`, `C21Aura.send()`.
