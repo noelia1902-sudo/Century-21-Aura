@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.3.0
+// @version      1.5.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -40,9 +40,22 @@
     set: (k, v) => (typeof GM_setValue === 'function' ? GM_setValue(k, v) : localStorage.setItem('c21aura_' + k, JSON.stringify(v))),
   };
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
+
+  /* Versión (debe coincidir con @version de la cabecera) */
+  const VERSION = '1.5.0';
+  const UPDATE_SOURCES = [
+    'https://century-21-aura.vercel.app/c21-aura.user.js',
+    'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
+    'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/claude/peaceful-faraday-u4civh/tampermonkey/c21-aura.user.js',
+  ];
+  const VERSION_URL = 'https://century-21-aura.vercel.app/version.json';
+  // ¿Cómo se está ejecutando? cargador (Tampermonkey) | instalado directo (Tampermonkey) | marcador
+  const RUN_MODE = typeof C21_LOADER !== 'undefined' || (typeof GM_info !== 'undefined' && /cargador/i.test((GM_info.script || {}).name || ''))
+    ? 'cargador' : typeof GM_getValue === 'function' ? 'tampermonkey' : 'marcador';
+  const LOADER_VERSION = typeof C21_LOADER !== 'undefined' ? C21_LOADER.version : typeof GM_info !== 'undefined' && RUN_MODE === 'cargador' ? GM_info.script.version : null;
   const saveCfg = () => GM.set('config', cfg);
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-  if (W.C21Aura) { const p = document.getElementById('c21aura-panel'); if (p) p.classList.remove('min'); return; } // ya cargado (p. ej. marcador pulsado dos veces)
+  if (W.C21Aura) { if (W.C21Aura.open) W.C21Aura.open(); return; } // ya cargado (p. ej. marcador pulsado dos veces)
 
   /* ------------------------------------------------------------------ *
    *  Almacén local de propiedades capturadas (sobrevive recargas)       *
@@ -598,69 +611,101 @@
   /* ------------------------------------------------------------------ *
    *  7) PANEL FLOTANTE                                                  *
    * ------------------------------------------------------------------ */
+  /** Icono de llave: lanzador del panel de información */
+  const KEY_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2"/><path d="m16 7 3 3"/><path d="m19 4 2 2"/></svg>`;
+
   const logs = [];
   function log(msg) { logs.unshift(`${new Date().toLocaleTimeString()} · ${msg}`); logs.length = Math.min(logs.length, 30); ui.refresh(); }
 
   const CSS = `
-  #c21aura-panel{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:300px;font:13px/1.4 Poppins,system-ui,sans-serif;color:#1d1d1b;background:#fff;border:1px solid #d6d1c4;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);overflow:hidden}
-  #c21aura-panel.min .c21-body{display:none}
-  #c21aura-panel header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1d1d1b;color:#fff;cursor:move;user-select:none}
-  #c21aura-panel header b{flex:1;font-weight:600;letter-spacing:.3px}
-  #c21aura-panel header span.dot{width:10px;height:10px;border-radius:50%;background:#beaf87}
-  #c21aura-panel header button{background:none;border:0;color:#fff;font-size:15px;cursor:pointer;padding:0 4px}
-  #c21aura-panel .c21-body{padding:12px}
-  #c21aura-panel .c21-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-  #c21aura-panel .c21-stat{background:#f6f4ef;border-radius:8px;padding:8px}
-  #c21aura-panel .c21-stat div{font-size:20px;font-weight:600}
-  #c21aura-panel .c21-stat small{color:#666}
-  #c21aura-panel .c21-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  #c21aura-panel button.c21b{border:1px solid #d6d1c4;background:#fff;border-radius:8px;padding:7px 6px;cursor:pointer;font:inherit;font-size:12px;color:#1d1d1b}
-  #c21aura-panel button.c21b:hover{background:#f6f4ef}
-  #c21aura-panel button.c21b.primary{background:#beaf87;border-color:#beaf87;color:#1d1d1b;font-weight:600;grid-column:span 2}
-  #c21aura-panel .c21-status{margin-top:8px;font-size:12px;color:#444;min-height:16px;word-break:break-word}
-  #c21aura-panel .c21-status.err{color:#b3261e}
+  /* Sección integrada en el contenido de 21Online (estilo tarjeta Metronic) */
+  #c21aura-panel{position:relative;display:block;margin:0 0 25px;background:#fff;border-radius:.42rem;box-shadow:0 0 30px 0 rgba(82,63,105,.05);font:13px/1.45 Poppins,Helvetica,sans-serif;color:#3f4254;border:1px solid #ebedf3}
+  #c21aura-panel.min{display:none}
+  #c21aura-panel header{display:flex;align-items:center;gap:10px;padding:14px 22px;border-bottom:1px solid #ebedf3;min-height:60px;box-sizing:border-box}
+  #c21aura-panel header .key{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:.42rem;background:#f6f1e7;color:#a8975f}
+  #c21aura-panel header .key svg{width:20px;height:20px}
+  #c21aura-panel header b{flex:1;font-size:15px;font-weight:600;color:#181c32}
+  #c21aura-panel header b small{display:block;font-size:12px;font-weight:400;color:#b5b5c3}
+  #c21aura-panel header button{background:#f3f6f9;border:0;border-radius:.42rem;color:#7e8299;font-size:18px;line-height:1;cursor:pointer;width:34px;height:34px}
+  #c21aura-panel header button:hover{background:#e4e6ef;color:#3f4254}
+  #c21aura-panel .c21-body{padding:18px 22px 20px}
+  #c21aura-panel .c21-top{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:18px;align-items:start}
+  #c21aura-panel .c21-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #c21aura-panel .c21-stat{background:#f6f1e7;border-radius:.42rem;padding:10px 12px}
+  #c21aura-panel .c21-stat div{font-size:22px;font-weight:600;color:#181c32}
+  #c21aura-panel .c21-stat small{color:#7e8299}
+  #c21aura-panel .c21-btns{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  #c21aura-panel button.c21b{border:1px solid #e4e6ef;background:#fff;border-radius:.42rem;padding:9px 10px;cursor:pointer;font:inherit;font-size:13px;font-weight:500;color:#3f4254;min-height:40px}
+  #c21aura-panel button.c21b:hover{background:#f3f6f9;border-color:#d6d6e0}
+  #c21aura-panel button.c21b.primary{background:#beaf87;border-color:#beaf87;color:#1d1d1b;font-weight:600}
+  #c21aura-panel button.c21b.primary:hover{background:#ad9d72}
+  #c21aura-panel button.c21b.on{background:#1d1d1b;border-color:#1d1d1b;color:#fff}
+  #c21aura-panel .c21-status{margin-top:12px;font-size:12px;color:#7e8299;min-height:16px;word-break:break-word}
+  #c21aura-panel .c21-status.err{color:#f64e60}
+  #c21aura-panel .c21-more{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px}
   #c21aura-panel details{margin-top:8px}
-  #c21aura-panel summary{cursor:pointer;color:#666;font-size:12px}
-  #c21aura-panel label{display:block;font-size:12px;margin:6px 0 2px;color:#444}
-  #c21aura-panel input[type=text],#c21aura-panel input[type=number]{width:100%;box-sizing:border-box;border:1px solid #d6d1c4;border-radius:6px;padding:5px 6px;font:inherit;font-size:12px}
-  #c21aura-panel .chk{display:flex;gap:6px;align-items:center}
-  #c21aura-panel .c21-log{max-height:110px;overflow:auto;font-size:11px;color:#666;background:#faf9f6;border-radius:6px;padding:6px;margin-top:6px}
-  #c21aura-panel button.c21b.cards{grid-column:span 2}
-  /* Minimizado = botón flotante redondo */
-  #c21aura-panel.min{width:56px;height:56px;border-radius:50%;border:0;background:#1d1d1b;cursor:pointer}
-  #c21aura-panel.min header{height:56px;padding:0;justify-content:center;cursor:pointer}
-  #c21aura-panel.min header b,#c21aura-panel.min header button,#c21aura-panel.min header .dot{display:none}
-  #c21aura-panel .fab{display:none;color:#beaf87;font-weight:700;font-size:15px}
-  #c21aura-panel.min .fab{display:block}
-  /* Celular: panel tipo "bottom sheet" y botones táctiles */
-  @media (max-width:640px),(pointer:coarse){
-    #c21aura-panel:not(.min){left:8px!important;right:8px!important;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;width:auto;max-height:78vh;overflow:auto;font-size:15px;border-radius:16px}
-    #c21aura-panel:not(.min) header{cursor:default;padding:14px 16px;position:sticky;top:0;z-index:1}
-    #c21aura-panel header button{font-size:22px;padding:0 10px;min-width:44px;min-height:32px}
+  #c21aura-panel summary{cursor:pointer;color:#7e8299;font-size:12px;padding:4px 0}
+  #c21aura-panel .c21-cfg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 14px}
+  #c21aura-panel label{display:block;font-size:12px;margin:6px 0 2px;color:#3f4254}
+  #c21aura-panel input[type=text],#c21aura-panel input[type=number]{width:100%;box-sizing:border-box;border:1px solid #e4e6ef;background:#f3f6f9;border-radius:.42rem;padding:7px 9px;font:inherit;font-size:12px;color:#3f4254}
+  #c21aura-panel .chk{display:flex;gap:6px;align-items:center;margin-top:8px}
+  #c21aura-panel .c21-log{max-height:130px;overflow:auto;font-size:11px;color:#7e8299;background:#f3f6f9;border-radius:.42rem;padding:6px 8px;margin-top:6px}
+  #c21aura-panel .c21-ver{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;background:#f3f6f9;color:#7e8299;font-size:11px;font-weight:500;vertical-align:middle}
+  #c21aura-panel .c21-upd{width:auto;height:auto;line-height:1.3;flex-shrink:0;display:none;align-items:center;gap:8px;background:#1d1d1b;color:#fff;border:0;border-radius:.42rem;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  #c21aura-panel .c21-upd.on{display:inline-flex}
+  #c21aura-panel .c21-upd:hover{background:#3a3a37}
+  #c21aura-panel .c21-upd i{font-style:normal;color:#beaf87}
+  #c21aura-panel .c21-upd[disabled]{opacity:.7;cursor:wait}
+  #c21aura-panel .c21-foot{margin-top:12px;font-size:11px;color:#b5b5c3;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  #c21aura-panel .c21-foot a{color:#a8975f;cursor:pointer;text-decoration:underline}
+  #c21aura-panel .c21-top > *,#c21aura-panel .c21-more > *{min-width:0}
+  .c21aura-badge.upd{background:#1d1d1b;color:#beaf87}
+  /* Insignia (cantidad) sobre la llave */
+  .c21aura-badge{display:none;position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#beaf87;color:#1d1d1b;font:700 10px/18px Poppins,system-ui,sans-serif;text-align:center;box-sizing:border-box}
+  .c21aura-badge.on{display:block}
+  .c21aura-badge.pend{background:#f64e60;color:#fff}
+  /* Llave en la cabecera de 21Online */
+  .c21aura-topkey{display:inline-flex;align-items:center;justify-content:center;position:relative;width:40px;height:40px;border-radius:.42rem;cursor:pointer;color:#a8975f;background:transparent;border:0;margin:0 4px;padding:0;align-self:center}
+  .c21aura-topkey:hover,.c21aura-topkey.open{background:#f6f1e7;color:#8a7a45}
+  #kt_header_mobile .c21aura-topkey{color:#beaf87}
+  #kt_header_mobile .c21aura-topkey:hover,#kt_header_mobile .c21aura-topkey.open{background:rgba(190,175,135,.18)}
+  .c21aura-topkey svg{width:22px;height:22px}
+  /* Opción en el menú lateral */
+  .c21aura-menu .menu-icon svg{width:20px;height:20px;color:#beaf87}
+  /* Barra mínima si la página no tiene cabecera reconocible */
+  .c21aura-strip{display:flex;justify-content:flex-end;margin:0 0 12px}
+  /* Celular */
+  @media (max-width:640px){
+    #c21aura-panel{margin:0 0 16px;max-width:calc(100vw - 24px);box-sizing:border-box}
+    #c21aura-panel header{flex-wrap:wrap}
+    #c21aura-panel .c21-upd.on{order:5;width:100%;justify-content:center;min-height:44px}
+    #c21aura-panel header{padding:12px 14px}
+    #c21aura-panel .c21-body{padding:14px}
+    #c21aura-panel .c21-top,#c21aura-panel .c21-more{grid-template-columns:1fr}
+    #c21aura-panel .c21-btns{grid-template-columns:1fr 1fr}
     #c21aura-panel button.c21b{min-height:46px;font-size:14px}
-    #c21aura-panel .c21-stat div{font-size:24px}
+    #c21aura-panel button.c21b.primary{grid-column:span 2}
     #c21aura-panel input[type=text],#c21aura-panel input[type=number]{font-size:16px;padding:10px}
     #c21aura-panel input[type=checkbox]{width:22px;height:22px}
-    #c21aura-panel label{font-size:14px}
-    #c21aura-panel summary{font-size:14px;padding:8px 0}
-    #c21aura-panel.min{right:14px!important;left:auto!important;top:auto!important;bottom:calc(14px + env(safe-area-inset-bottom))!important}
+    #c21aura-panel label,#c21aura-panel summary{font-size:14px}
+    .c21aura-topkey{width:44px;height:44px}
   }
   /* Vista de tarjetas (ideal en celular) */
-  #c21aura-cards{position:fixed;inset:0;z-index:2147483001;background:#f6f4ef;display:flex;flex-direction:column;font:14px/1.4 Poppins,system-ui,sans-serif;color:#1d1d1b}
-  #c21aura-cards .top{display:flex;gap:8px;align-items:center;padding:10px;padding-top:calc(10px + env(safe-area-inset-top));background:#1d1d1b}
-  #c21aura-cards .top input{flex:1;min-width:0;border:0;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
-  #c21aura-cards .top select{border:0;border-radius:10px;padding:10px 6px;font:inherit;font-size:15px;max-width:34%}
-  #c21aura-cards .top button{background:none;border:0;color:#fff;font-size:26px;min-width:44px;min-height:44px;cursor:pointer}
-  #c21aura-cards .count{padding:8px 12px;color:#666;font-size:13px}
-  #c21aura-cards .list{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(16px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;align-content:start}
-  #c21aura-cards .card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);display:flex;flex-direction:column}
-  #c21aura-cards .ph{height:150px;background:#e9e5da center/cover no-repeat}
-  #c21aura-cards .bd{padding:10px 12px;display:flex;flex-direction:column;gap:4px}
-  #c21aura-cards .pr{font-size:18px;font-weight:700}
+  #c21aura-cards{margin-top:16px;border-top:1px solid #ebedf3;padding-top:14px}
+  #c21aura-cards .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #c21aura-cards .top input{flex:1 1 200px;min-width:0;border:1px solid #e4e6ef;background:#f3f6f9;border-radius:.42rem;padding:9px 11px;font:inherit;font-size:14px}
+  #c21aura-cards .top select{border:1px solid #e4e6ef;background:#f3f6f9;border-radius:.42rem;padding:8px 6px;font:inherit;font-size:14px}
+  #c21aura-cards .count{padding:8px 0;color:#7e8299;font-size:12px}
+  #c21aura-cards .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;max-height:70vh;overflow:auto;-webkit-overflow-scrolling:touch}
+  #c21aura-cards .card{background:#fff;border:1px solid #ebedf3;border-radius:.42rem;overflow:hidden;display:flex;flex-direction:column}
+  #c21aura-cards .ph{height:140px;background:#f6f1e7 center/cover no-repeat}
+  #c21aura-cards .bd{padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+  #c21aura-cards .pr{font-size:17px;font-weight:700;color:#181c32}
   #c21aura-cards .tg{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#1d1d1b;color:#fff;margin-right:4px}
   #c21aura-cards .tg.alt{background:#beaf87;color:#1d1d1b}
-  #c21aura-cards .mt{color:#555;font-size:13px}
-  #c21aura-cards a.go{margin-top:6px;text-align:center;padding:10px;border-radius:10px;background:#f6f4ef;color:#1d1d1b;text-decoration:none;font-weight:600}
+  #c21aura-cards .mt{color:#7e8299;font-size:12px}
+  #c21aura-cards a.go{margin-top:6px;text-align:center;padding:9px;border-radius:.42rem;background:#f3f6f9;color:#3f4254;text-decoration:none;font-weight:600}
+  @media (max-width:640px){#c21aura-cards .list{grid-template-columns:1fr;max-height:none}}
   `;
   const FAST_CSS = `*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}
   .page-loader,.page-loading-overlay,#kt_page_loader{display:none!important} body.page-loading{overflow:auto!important}`;
@@ -674,61 +719,70 @@
     .datatable-pager-link,.paginate_button,.page-link{min-width:40px;min-height:40px;display:inline-flex!important;align-items:center;justify-content:center}
     input,select,textarea{font-size:16px!important}
   }`;
-  const isMobile = () => matchMedia('(max-width:640px), (pointer:coarse)').matches;
 
   const ui = {
     el: null,
     mount() {
       if (this.el || !document.body) return;
       const st = document.createElement('style'); st.textContent = CSS + MOBILE_SITE_CSS + (cfg.fastMode ? FAST_CSS : ''); document.head.appendChild(st);
-      const el = document.createElement('div');
+      const el = document.createElement('section');
       el.id = 'c21aura-panel';
-      if (GM.get('minimized', isMobile())) el.classList.add('min');
+      el.setAttribute('aria-label', 'C21 Aura');
+      if (!GM.get('panelOpen', false)) el.classList.add('min'); // cerrado: solo se ve la llave
       el.innerHTML = `
-        <header data-a="fab"><span class="fab" data-v="fab">21</span><span class="dot"></span><b>C21 Aura · Extractor</b><button data-a="min" title="Minimizar">–</button></header>
+        <header><span class="key">${KEY_SVG}</span><b>C21 Aura · Información de propiedades<span class="c21-ver" data-v="ver">v${VERSION}</span><small>Captura, organiza y envía tus propiedades al dashboard</small></b><button class="c21-upd" data-a="update" title="Descargar la nueva versión y recargar"><i>⬆</i><span data-v="updtxt">Actualizar</span></button><button data-a="min" title="Cerrar (Alt+K)" aria-label="Cerrar">✕</button></header>
         <div class="c21-body">
-          <div class="c21-stats">
-            <div class="c21-stat"><div data-v="total">0</div><small>capturadas</small></div>
-            <div class="c21-stat"><div data-v="pending">0</div><small>por enviar</small></div>
-          </div>
-          <div class="c21-btns">
-            <button class="c21b primary" data-a="send">⇪ Enviar a Supabase</button>
-            <button class="c21b" data-a="scan">⟳ Escanear página</button>
-            <button class="c21b" data-a="crawl">⏭ Recorrer páginas</button>
-            <button class="c21b" data-a="csv">⬇ CSV</button>
-            <button class="c21b" data-a="clear">🗑 Limpiar</button>
-            <button class="c21b" data-a="cards">📱 Tarjetas</button>
-            <button class="c21b" data-a="dash">📊 Dashboard</button>
+          <div class="c21-top">
+            <div class="c21-stats">
+              <div class="c21-stat"><div data-v="total">0</div><small>capturadas</small></div>
+              <div class="c21-stat"><div data-v="pending">0</div><small>por enviar</small></div>
+            </div>
+            <div class="c21-btns">
+              <button class="c21b primary" data-a="send">⇪ Enviar a Supabase</button>
+              <button class="c21b" data-a="scan">⟳ Escanear página</button>
+              <button class="c21b" data-a="crawl">⏭ Recorrer páginas</button>
+              <button class="c21b" data-a="cards">▦ Tarjetas</button>
+              <button class="c21b" data-a="dash">📊 Dashboard</button>
+              <button class="c21b" data-a="csv">⬇ CSV</button>
+              <button class="c21b" data-a="clear">🗑 Limpiar</button>
+            </div>
           </div>
           <div class="c21-status" data-v="status"></div>
-          <details><summary>⚙ Configuración</summary>
-            <label>Tu nombre (marca "mis propiedades")</label><input type="text" data-c="agentName" placeholder="Ej. Noelia">
-            <div class="chk"><input type="checkbox" data-c="fastMode" id="c21fast"><label for="c21fast" style="margin:0">Modo rápido (más filas, sin animaciones)</label></div>
-            <label>Filas por página en modo rápido</label><input type="number" data-c="perPage" min="10" max="1000">
-            <div class="chk"><input type="checkbox" data-c="autoSend" id="c21auto"><label for="c21auto" style="margin:0">Enviar automáticamente</label></div>
-            <label>Máx. páginas al recorrer</label><input type="number" data-c="maxPages" min="1" max="1000">
-            <label>Supabase URL</label><input type="text" data-c="supabaseUrl">
-            <label>Supabase anon key</label><input type="text" data-c="supabaseKey">
-            <label>Tabla</label><input type="text" data-c="table">
-            <label>Dashboard (Vercel)</label><input type="text" data-c="dashboardUrl">
-          </details>
-          <details><summary>Registro</summary><div class="c21-log" data-v="log"></div></details>
+          <div data-v="cards"></div>
+          <div class="c21-more">
+            <details><summary>⚙ Configuración</summary>
+              <div class="c21-cfg">
+                <div><label>Tu nombre (marca "mis propiedades")</label><input type="text" data-c="agentName" placeholder="Ej. Noelia"></div>
+                <div><label>Filas por página en modo rápido</label><input type="number" data-c="perPage" min="10" max="1000"></div>
+                <div><label>Máx. páginas al recorrer</label><input type="number" data-c="maxPages" min="1" max="1000"></div>
+                <div><label>Dashboard (Vercel)</label><input type="text" data-c="dashboardUrl"></div>
+                <div><label>Supabase URL</label><input type="text" data-c="supabaseUrl"></div>
+                <div><label>Supabase anon key</label><input type="text" data-c="supabaseKey"></div>
+                <div><label>Tabla</label><input type="text" data-c="table"></div>
+              </div>
+              <div class="chk"><input type="checkbox" data-c="fastMode" id="c21fast"><label for="c21fast" style="margin:0">Modo rápido (más filas, sin animaciones)</label></div>
+              <div class="chk"><input type="checkbox" data-c="autoSend" id="c21auto"><label for="c21auto" style="margin:0">Enviar automáticamente</label></div>
+            </details>
+            <details><summary>Registro</summary><div class="c21-log" data-v="log"></div></details>
+          </div>
+          <div class="c21-foot"><span>Extractor v${VERSION}${LOADER_VERSION ? ` · cargador v${LOADER_VERSION}` : ''} · modo ${RUN_MODE}</span><span data-v="updinfo"></span><a data-a="check">Buscar actualización</a></div>
         </div>`;
-      document.body.appendChild(el);
       this.el = el;
+      this.place();
       el.addEventListener('click', (e) => {
         const a = e.target.closest('[data-a]');
         if (!a) return;
         const act = a.dataset.a;
-        if (act === 'fab') { if (el.classList.contains('min') && !el.__dragged) { el.classList.remove('min'); GM.set('minimized', false); } return; }
-        if (act === 'cards') { openCards(); return; }
+        if (act === 'min') ui.toggle(false);
+        if (act === 'update') { applyUpdate(); return; }
+        if (act === 'check') { checkUpdate(true); return; }
+        if (act === 'cards') { toggleCards(); return; }
         if (act === 'dash') { window.open(cfg.dashboardUrl || DEFAULTS.dashboardUrl, '_blank', 'noopener'); return; }
-        if (act === 'min') { el.classList.toggle('min'); GM.set('minimized', el.classList.contains('min')); }
         if (act === 'scan') scanPage();
         if (act === 'send') sendToSupabase();
         if (act === 'csv') exportCSV();
         if (act === 'crawl') {
-          if (GM.get('crawling', false)) { stopCrawl(); ui.status('Recorrido detenido'); a.textContent = '⏭ Recorrer páginas'; }
+          if (GM.get('crawling', false)) { stopCrawl(); ui.status('Recorrido detenido'); }
           else { GM.set('crawlPage', 0); a.textContent = '■ Detener'; crawl(); }
         }
         if (act === 'clear' && confirm('¿Borrar las propiedades capturadas en este navegador? (No borra Supabase)')) { store.clear(); ui.refresh(); ui.status('Memoria local vaciada'); }
@@ -743,28 +797,100 @@
           store.save(); ui.refresh(); ui.status('Configuración guardada');
         });
       });
-      this.dragable(el, el.querySelector('header'));
+      // Atajo de teclado Alt+K
+      document.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); ui.toggle(); } });
+      this.mountKeys();
+      // 21Online puede redibujar cabecera/menú: volver a colocar la llave si desaparece
+      let t;
+      new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { if (!document.querySelector('.c21aura-topkey') || !el.isConnected) { this.place(); this.mountKeys(); } }, 300); })
+        .observe(document.body, { childList: true, subtree: true });
       this.refresh();
     },
-    dragable(el, handle) {
-      handle.addEventListener('pointerdown', (e) => {
-        if (e.pointerType !== 'mouse' || isMobile() || e.target.tagName === 'BUTTON') return;
-        const r = el.getBoundingClientRect(); const sx = e.clientX, sy = e.clientY;
-        el.__dragged = false;
-        const mv = (ev) => {
-          if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) el.__dragged = true;
-          el.style.left = r.left + ev.clientX - sx + 'px'; el.style.top = r.top + ev.clientY - sy + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto';
-        };
-        const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); setTimeout(() => (el.__dragged = false), 0); };
-        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
-      });
+    /** Inserta la sección al inicio del contenido de la página. */
+    place() {
+      const hosts = ['#kt_content .container-fluid', '#kt_content .container', '#kt_content', '.content .container-fluid', '.content .container', '.content', 'main', '#kt_wrapper'];
+      let host = null;
+      for (const s of hosts) { host = document.querySelector(s); if (host && !host.closest('#c21aura-panel')) break; host = null; }
+      host = host || document.body;
+      if (this.el.parentElement !== host) host.insertBefore(this.el, host.firstChild);
+      return host;
+    },
+    toggle(open) {
+      const el = this.el;
+      if (!el) return;
+      if (open === undefined) open = el.classList.contains('min');
+      el.classList.toggle('min', !open);
+      GM.set('panelOpen', open);
+      document.querySelectorAll('.c21aura-topkey, .c21aura-menu').forEach((k) => { k.classList.toggle('open', open); k.classList.toggle('menu-item-active', open && k.classList.contains('c21aura-menu')); });
+      document.querySelectorAll('.c21aura-topkey').forEach((k) => k.setAttribute('aria-expanded', String(open)));
+      if (open) {
+        // en celular, cerrar el menú lateral de 21Online si estaba abierto
+        const ov = document.querySelector('.aside-overlay'); if (ov && document.querySelector('.aside-on')) ov.click();
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+    },
+    keyButton() {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'c21aura-topkey';
+      btn.title = 'C21 Aura · información de propiedades (Alt+K)';
+      btn.setAttribute('aria-label', 'Abrir C21 Aura');
+      btn.setAttribute('aria-controls', 'c21aura-panel');
+      btn.innerHTML = KEY_SVG + '<span class="c21aura-badge"></span>';
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ui.toggle(); });
+      return btn;
+    },
+    /** Llave en la cabecera (escritorio y celular) y opción en el menú lateral de 21Online. */
+    mountKeys() {
+      let placed = 0;
+      const desk = document.querySelector('#kt_header .topbar') || document.querySelector('.header .topbar, .topbar');
+      if (desk && !desk.querySelector('.c21aura-topkey')) { desk.insertBefore(this.keyButton(), desk.firstChild); }
+      if (desk) placed++;
+      const mob = document.querySelector('#kt_header_mobile');
+      if (mob) {
+        const bar = [...mob.children].reverse().find((c) => c.querySelector('button, a, .btn')) || mob;
+        if (!mob.querySelector('.c21aura-topkey')) bar.insertBefore(this.keyButton(), bar.firstChild);
+        placed++;
+      }
+      const menu = document.querySelector('#kt_aside_menu .menu-nav, .aside-menu .menu-nav');
+      if (menu && !menu.querySelector('.c21aura-menu')) {
+        const li = document.createElement('li');
+        li.className = 'menu-item c21aura-menu';
+        li.innerHTML = `<a href="javascript:;" class="menu-link"><span class="svg-icon menu-icon">${KEY_SVG}</span><span class="menu-text">C21 Aura</span></a>`;
+        li.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); ui.toggle(true); });
+        menu.insertBefore(li, menu.firstChild);
+      }
+      // Sin cabecera reconocible: una franja con la llave justo encima de la sección
+      if (!placed && !document.querySelector('.c21aura-strip')) {
+        const strip = document.createElement('div');
+        strip.className = 'c21aura-strip';
+        strip.appendChild(this.keyButton());
+        this.el.parentElement.insertBefore(strip, this.el);
+      }
+      this.refresh();
     },
     refresh() {
       if (!this.el) return;
       this.el.querySelector('[data-v=total]').textContent = store.count();
       this.el.querySelector('[data-v=pending]').textContent = store.pending();
-      this.el.querySelector('[data-v=fab]').textContent = store.count() > 999 ? '999+' : store.count() || '21';
+      const n = store.count(), pend = store.pending();
+      document.querySelectorAll('.c21aura-badge').forEach((b) => {
+        if (update.available) {
+          b.textContent = '⬆'; b.className = 'c21aura-badge on upd'; b.title = `Nueva versión v${update.version} disponible`;
+          return;
+        }
+        b.className = 'c21aura-badge';
+        b.textContent = pend ? (pend > 999 ? '999+' : pend) : n > 999 ? '999+' : n;
+        b.classList.toggle('on', n > 0);
+        b.classList.toggle('pend', pend > 0);
+        b.title = pend ? `${pend} por enviar` : `${n} capturadas`;
+      });
+      const ub = this.el.querySelector('[data-a=update]');
+      ub.classList.toggle('on', !!update.available);
+      this.el.querySelector('[data-v=updtxt]').textContent = update.available ? `Actualizar a v${update.version}` : 'Actualizar';
+      this.el.querySelector('[data-v=updinfo]').textContent = update.available ? `· nueva versión v${update.version} disponible` : update.checkedAt ? `· al día (revisado ${new Date(update.checkedAt).toLocaleTimeString()})` : '';
       this.el.querySelector('[data-v=log]').innerHTML = logs.map((l) => `<div>${l.replace(/</g, '&lt;')}</div>`).join('');
+      if (cardsRender) cardsRender();
     },
     status(msg, err) {
       if (!this.el) return;
@@ -775,22 +901,87 @@
   };
 
   /* ------------------------------------------------------------------ *
-   *  8) VISTA DE TARJETAS (rápida y cómoda en celular)                  *
+   *  9) VERSIÓN Y ACTUALIZACIÓN CON UN CLIC                             *
+   * ------------------------------------------------------------------ */
+  const update = { available: false, version: null, checkedAt: 0 };
+  const isNewer = (a, b) => {
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    return false;
+  };
+  function getText(url) {
+    return new Promise((resolve, reject) => {
+      const u = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({ method: 'GET', url: u, timeout: 15000, headers: { 'Cache-Control': 'no-cache' },
+          onload: (r) => (r.status === 200 ? resolve(r.responseText) : reject(new Error('HTTP ' + r.status))),
+          onerror: () => reject(new Error('red')), ontimeout: () => reject(new Error('timeout')) });
+      } else fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then(resolve, reject);
+    });
+  }
+  const versionIn = (code) => (String(code).match(/@version\s+([\d.]+)/) || [])[1] || null;
+
+  /** Consulta la última versión publicada (version.json en Vercel; si falla, lee el script). */
+  async function checkUpdate(manual) {
+    let remote = null;
+    try { remote = JSON.parse(await getText(VERSION_URL)).version; } catch { /* probar con el script */ }
+    if (!remote) for (const u of UPDATE_SOURCES) { try { remote = versionIn(await getText(u)); if (remote) break; } catch { /* siguiente */ } }
+    update.checkedAt = Date.now();
+    if (remote && isNewer(remote, VERSION)) {
+      const first = !update.available;
+      Object.assign(update, { available: true, version: remote });
+      if (first) log(`Nueva versión v${remote} disponible (tienes v${VERSION})`);
+    } else if (manual) ui.status(remote ? `Tienes la última versión (v${VERSION}) ✔` : 'No se pudo consultar la versión publicada', !remote);
+    ui.refresh();
+  }
+
+  /** Descarga la nueva versión, la deja lista para el cargador/marcador y recarga la página. */
+  async function applyUpdate() {
+    const btn = ui.el.querySelector('[data-a=update]');
+    btn.disabled = true;
+    ui.el.querySelector('[data-v=updtxt]').textContent = 'Descargando…';
+    if (RUN_MODE === 'tampermonkey') {
+      // Instalado directo en Tampermonkey: Tampermonkey muestra su pantalla de actualización
+      GM.set('justUpdatedFrom', VERSION);
+      window.open(UPDATE_SOURCES[0], '_blank');
+      ui.status('Confirma «Actualizar» en Tampermonkey y luego recarga esta página.');
+      btn.disabled = false; ui.refresh();
+      return;
+    }
+    for (const u of UPDATE_SOURCES) {
+      try {
+        const code = await getText(u);
+        const v = versionIn(code);
+        if (!v || !/C21Aura/.test(code)) continue;
+        if (RUN_MODE === 'cargador') GM.set('loader_cache', { code, version: v, branch: u.includes('vercel') ? 'Vercel' : 'GitHub', fetchedAt: Date.now() });
+        try { localStorage.setItem('c21aura_code', code); } catch { /* sin espacio */ }
+        GM.set('justUpdatedFrom', VERSION);
+        ui.status(`v${v} descargada · recargando…`);
+        setTimeout(() => location.reload(), 400);
+        return;
+      } catch { /* siguiente fuente */ }
+    }
+    btn.disabled = false; ui.refresh();
+    ui.status('No se pudo descargar la actualización. Intenta de nuevo.', true);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  8) VISTA DE TARJETAS (dentro de la sección, cómoda en celular)   *
    * ------------------------------------------------------------------ */
   const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const money = (p, m) => (p == null ? 'Precio s/d' : (m === 'PEN' ? 'S/ ' : m === 'EUR' ? '€ ' : 'US$ ') + Number(p).toLocaleString('es-PE'));
-  function openCards() {
-    if (document.getElementById('c21aura-cards')) return;
-    const ov = document.createElement('div');
-    ov.id = 'c21aura-cards';
-    ov.innerHTML = `<div class="top"><input type="search" placeholder="Buscar distrito, dirección, código…" aria-label="Buscar">
-      <select aria-label="Operación"><option value="">Todas</option><option>Venta</option><option>Alquiler</option></select>
-      <button aria-label="Cerrar">✕</button></div><div class="count"></div><div class="list"></div>`;
-    document.body.appendChild(ov);
-    const prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    const q = ov.querySelector('input'), sel = ov.querySelector('select'), list = ov.querySelector('.list'), cnt = ov.querySelector('.count');
-    const all = Object.values(store.items).map((i) => i.data);
-    const render = () => {
+  let cardsRender = null;
+  function toggleCards() {
+    const host = ui.el.querySelector('[data-v=cards]');
+    const btn = ui.el.querySelector('[data-a=cards]');
+    if (host.firstChild) { host.innerHTML = ''; cardsRender = null; btn.classList.remove('on'); return; }
+    btn.classList.add('on');
+    host.innerHTML = `<div id="c21aura-cards"><div class="top"><input type="search" placeholder="Buscar distrito, dirección, código…" aria-label="Buscar">
+      <select aria-label="Operación"><option value="">Todas</option><option>Venta</option><option>Alquiler</option></select></div>
+      <div class="count"></div><div class="list"></div></div>`;
+    const q = host.querySelector('input'), sel = host.querySelector('select'), list = host.querySelector('.list'), cnt = host.querySelector('.count');
+    cardsRender = () => {
+      const all = Object.values(store.items).map((i) => i.data);
       const t = norm(q.value);
       const rows = all.filter((d) => (!sel.value || d.operacion === sel.value) && (!t || norm([d.codigo, d.titulo, d.direccion, d.distrito, d.tipo].join(' ')).includes(t)));
       cnt.textContent = `${rows.length} de ${all.length} propiedades`;
@@ -800,12 +991,11 @@
         <div class="pr">${escHtml(money(d.precio, d.moneda))}</div>
         <div>${escHtml(d.titulo || d.direccion || d.codigo || '')}</div>
         <div class="mt">${escHtml([d.distrito, d.provincia].filter(Boolean).join(', '))}</div>
-        <div class="mt">${[d.area_total && d.area_total + ' m²', d.dormitorios != null && d.dormitorios + ' dorm.', d.banos != null && d.banos + ' baños', d.cocheras != null && d.cocheras + ' coch.'].filter(Boolean).join(' · ')}</div>
-        ${d.url ? `<a class="go" href="${escHtml(d.url)}">Abrir ficha</a>` : ''}</div></div>`).join('') || '<p style="padding:16px;color:#666">Sin propiedades. Usa «Escanear página» o «Recorrer páginas».</p>';
+        <div class="mt">${escHtml([d.area_total && d.area_total + ' m²', d.dormitorios != null && d.dormitorios + ' dorm.', d.banos != null && d.banos + ' baños', d.cocheras != null && d.cocheras + ' coch.'].filter(Boolean).join(' · '))}</div>
+        ${d.url ? `<a class="go" href="${escHtml(d.url)}">Abrir ficha</a>` : ''}</div></div>`).join('') || '<p style="padding:8px 0;color:#7e8299">Sin propiedades. Usa «Escanear página» o «Recorrer páginas».</p>';
     };
-    q.addEventListener('input', render); sel.addEventListener('change', render);
-    ov.querySelector('.top button').addEventListener('click', () => { ov.remove(); document.body.style.overflow = prevOverflow; });
-    render();
+    q.addEventListener('input', cardsRender); sel.addEventListener('change', cardsRender);
+    cardsRender();
   }
 
   /* ------------------------------------------------------------------ *
@@ -815,7 +1005,11 @@
   const boot = () => {
     if (/\/login/.test(location.pathname)) return; // no estorbar en el login
     ui.mount();
+    const from = GM.get('justUpdatedFrom', null);
+    if (from) { GM.set('justUpdatedFrom', null); if (from !== VERSION) { ui.toggle(true); ui.status(`✔ Actualizado de v${from} a v${VERSION}`); } }
     setTimeout(scanPage, 1200);
+    setTimeout(checkUpdate, 3000);
+    setInterval(checkUpdate, 15 * 60000);
     if (GM.get('crawling', false)) {
       const btn = ui.el.querySelector('[data-a=crawl]'); if (btn) btn.textContent = '■ Detener';
       setTimeout(crawl, 1500);
@@ -824,5 +1018,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   // API de depuración en la consola: C21Aura.scan(), C21Aura.send(), C21Aura.items()
-  W.C21Aura = { scan: scanPage, send: sendToSupabase, items: () => Object.values(store.items).map((i) => i.data), normalize, config: cfg };
+  W.C21Aura = { version: VERSION, mode: RUN_MODE, checkUpdate: () => checkUpdate(true), open: () => ui.toggle(true), scan: scanPage, send: sendToSupabase, items: () => Object.values(store.items).map((i) => i.data), normalize, config: cfg };
 })();
