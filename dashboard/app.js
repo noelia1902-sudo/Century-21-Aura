@@ -263,5 +263,11 @@
     catch { $('#bm').select(); document.execCommand('copy'); $('#bm-copy').textContent = 'Copiado ✔'; }
   };
 
+  // Recargar datos al volver a esta pestaña (p. ej. desde la llave 🔑 de 21Online)
+  let lastLoad = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastLoad > 15000) { lastLoad = Date.now(); load(); }
+  });
+
   load();
 })();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.6.0
+// @version      1.7.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -31,7 +31,7 @@
     agentName: '',        // se guarda en "captado_por" para filtrar "mis propiedades"
     fastMode: true,       // más filas por página + sin animaciones
     perPage: 200,         // filas a pedir por página en las tablas
-    autoSend: false,      // enviar a Supabase automáticamente tras cada captura
+    autoSend: true,       // enviar a Supabase automáticamente tras cada captura
     bgEnabled: true,      // fondo personalizado en 21Online
     bgColor: '#cfe8d8',   // verde (basado en el verde corporativo #008a4f de 21Online)
     maxPages: 100,        // límite de páginas al recorrer
@@ -44,7 +44,7 @@
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
 
   /* Versión (debe coincidir con @version de la cabecera) */
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const UPDATE_SOURCES = [
     'https://century-21-aura.vercel.app/c21-aura.user.js',
     'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
@@ -56,6 +56,7 @@
     ? 'cargador' : typeof GM_getValue === 'function' ? 'tampermonkey' : 'marcador';
   const LOADER_VERSION = typeof C21_LOADER !== 'undefined' ? C21_LOADER.version : typeof GM_info !== 'undefined' && RUN_MODE === 'cargador' ? GM_info.script.version : null;
   const saveCfg = () => GM.set('config', cfg);
+  if (!cfg.migrated17) { cfg.autoSend = true; cfg.migrated17 = true; saveCfg(); } // v1.7: la llave va al dashboard, el envío es automático
   const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   if (W.C21Aura) { if (W.C21Aura.open) W.C21Aura.open(); return; } // ya cargado (p. ej. marcador pulsado dos veces)
 
@@ -551,8 +552,12 @@
     });
   }
 
-  let sending = false;
-  async function sendToSupabase() {
+  let sending = false, sendingPromise = null;
+  function sendToSupabase() {
+    if (!sendingPromise) sendingPromise = doSend().finally(() => { sendingPromise = null; });
+    return sendingPromise;
+  }
+  async function doSend() {
     if (sending) return;
     const pend = Object.values(store.items).filter((i) => !i.sent);
     if (!pend.length) { ui.status('Nada pendiente de enviar ✔'); return; }
@@ -672,6 +677,8 @@
   #kt_header_mobile .c21aura-topkey{color:#beaf87}
   #kt_header_mobile .c21aura-topkey:hover,#kt_header_mobile .c21aura-topkey.open{background:rgba(190,175,135,.18)}
   .c21aura-topkey svg{width:22px;height:22px}
+  .c21aura-topkey.busy svg{animation:c21spin .8s linear infinite!important}
+  @keyframes c21spin{to{transform:rotate(360deg)}}
   /* Opción en el menú lateral */
   .c21aura-menu .menu-icon svg{width:20px;height:20px;color:#beaf87}
   /* Barra mínima si la página no tiene cabecera reconocible */
@@ -750,7 +757,7 @@
       const el = document.createElement('section');
       el.id = 'c21aura-panel';
       el.setAttribute('aria-label', 'C21 Aura');
-      if (!GM.get('panelOpen', false)) el.classList.add('min'); // cerrado: solo se ve la llave
+      el.classList.add('min'); // oculta: la llave lleva al dashboard (herramientas avanzadas: Alt+K)
       el.innerHTML = `
         <header><span class="key">${KEY_SVG}</span><b>C21 Aura · Información de propiedades<span class="c21-ver" data-v="ver">v${VERSION}</span><small>Captura, organiza y envía tus propiedades al dashboard</small></b><button class="c21-upd" data-a="update" title="Descargar la nueva versión y recargar"><i>⬆</i><span data-v="updtxt">Actualizar</span></button><button data-a="min" title="Cerrar (Alt+K)" aria-label="Cerrar">✕</button></header>
         <div class="c21-body">
@@ -861,11 +868,10 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'c21aura-topkey';
-      btn.title = 'C21 Aura · información de propiedades (Alt+K)';
-      btn.setAttribute('aria-label', 'Abrir C21 Aura');
-      btn.setAttribute('aria-controls', 'c21aura-panel');
+      btn.title = `Ir a mi dashboard · C21 Aura v${VERSION}`;
+      btn.setAttribute('aria-label', 'Ir al dashboard de C21 Aura');
       btn.innerHTML = KEY_SVG + '<span class="c21aura-badge"></span>';
-      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ui.toggle(); });
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); goDashboard(); });
       return btn;
     },
     /** Llave en la cabecera (escritorio y celular) y opción en el menú lateral de 21Online. */
@@ -884,8 +890,8 @@
       if (menu && !menu.querySelector('.c21aura-menu')) {
         const li = document.createElement('li');
         li.className = 'menu-item c21aura-menu';
-        li.innerHTML = `<a href="javascript:;" class="menu-link"><span class="svg-icon menu-icon">${KEY_SVG}</span><span class="menu-text">C21 Aura</span></a>`;
-        li.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); ui.toggle(true); });
+        li.innerHTML = `<a href="javascript:;" class="menu-link" title="Ir a mi dashboard · C21 Aura v${VERSION}"><span class="svg-icon menu-icon">${KEY_SVG}</span><span class="menu-text">Mi dashboard <small style="opacity:.6">v${VERSION}</small></span></a>`;
+        li.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); goDashboard(); });
         menu.insertBefore(li, menu.firstChild);
       }
       // Sin cabecera reconocible: una franja con la llave justo encima de la sección
@@ -903,10 +909,6 @@
       this.el.querySelector('[data-v=pending]').textContent = store.pending();
       const n = store.count(), pend = store.pending();
       document.querySelectorAll('.c21aura-badge').forEach((b) => {
-        if (update.available) {
-          b.textContent = '⬆'; b.className = 'c21aura-badge on upd'; b.title = `Nueva versión v${update.version} disponible`;
-          return;
-        }
         b.className = 'c21aura-badge';
         b.textContent = pend ? (pend > 999 ? '999+' : pend) : n > 999 ? '999+' : n;
         b.classList.toggle('on', n > 0);
@@ -927,6 +929,27 @@
       log(msg);
     },
   };
+
+  /* ------------------------------------------------------------------ *
+   *  10) LLAVE → DASHBOARD                                              *
+   * ------------------------------------------------------------------ */
+  function dashboardUrl() { return cfg.dashboardUrl || DEFAULTS.dashboardUrl; }
+  /** Envía lo pendiente (en silencio) y abre el dashboard en otra pestaña. */
+  async function goDashboard() {
+    const url = dashboardUrl();
+    // Abrir la pestaña dentro del clic (si no, el navegador la bloquea) y luego llevarla al dashboard
+    let win = null;
+    try { win = window.open('', '_blank'); } catch { /* bloqueado */ }
+    if (win) { try { win.document.title = 'C21 Aura'; win.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px;color:#555">Abriendo tu dashboard…</p>'; } catch { /* sin acceso */ } }
+    document.querySelectorAll('.c21aura-topkey').forEach((k) => k.classList.add('busy'));
+    try {
+      if (store.pending()) await Promise.race([sendToSupabase(), sleep(8000)]);
+    } catch { /* el dashboard se abre igual */ }
+    document.querySelectorAll('.c21aura-topkey').forEach((k) => k.classList.remove('busy'));
+    const target = url + (url.includes('?') ? '&' : '?') + 'from=21online&t=' + Date.now();
+    if (win && !win.closed) { try { win.opener = null; } catch { /* ignorar */ } win.location.href = target; }
+    else location.href = target; // pestañas emergentes bloqueadas: abrir en la misma
+  }
 
   /* ------------------------------------------------------------------ *
    *  9) VERSIÓN Y ACTUALIZACIÓN CON UN CLIC                             *
@@ -958,9 +981,28 @@
     if (remote && isNewer(remote, VERSION)) {
       const first = !update.available;
       Object.assign(update, { available: true, version: remote });
-      if (first) log(`Nueva versión v${remote} disponible (tienes v${VERSION})`);
+      if (first) { log(`Nueva versión v${remote} disponible (tienes v${VERSION})`); prefetchUpdate(); }
     } else if (manual) ui.status(remote ? `Tienes la última versión (v${VERSION}) ✔` : 'No se pudo consultar la versión publicada', !remote);
     ui.refresh();
+  }
+
+  /** Deja la nueva versión descargada: se usa sola en la siguiente página que abras de 21Online. */
+  async function prefetchUpdate() {
+    if (RUN_MODE === 'tampermonkey' || update.ready) return; // Tampermonkey se actualiza solo con @updateURL
+    for (const u of UPDATE_SOURCES) {
+      try {
+        const code = await getText(u);
+        const v = versionIn(code);
+        if (!v || !/C21Aura/.test(code) || !isNewer(v, VERSION)) continue;
+        if (RUN_MODE === 'cargador') GM.set('loader_cache', { code, version: v, branch: u.includes('vercel') ? 'Vercel' : 'GitHub', fetchedAt: Date.now() });
+        try { localStorage.setItem('c21aura_code', code); } catch { /* sin espacio */ }
+        GM.set('justUpdatedFrom', VERSION);
+        update.ready = true;
+        log(`v${v} descargada · se aplica al cambiar de página`);
+        document.querySelectorAll('.c21aura-topkey').forEach((k) => (k.title = `Ir a mi dashboard · v${v} lista (se aplica al cambiar de página)`));
+        return;
+      } catch { /* siguiente fuente */ }
+    }
   }
 
   /** Descarga la nueva versión, la deja lista para el cargador/marcador y recarga la página. */
@@ -1036,7 +1078,7 @@
     if (/\/login/.test(location.pathname)) return; // no estorbar en el login
     ui.mount();
     const from = GM.get('justUpdatedFrom', null);
-    if (from) { GM.set('justUpdatedFrom', null); if (from !== VERSION) { ui.toggle(true); ui.status(`✔ Actualizado de v${from} a v${VERSION}`); } }
+    if (from) { GM.set('justUpdatedFrom', null); if (from !== VERSION) log(`✔ Actualizado de v${from} a v${VERSION}`); }
     setTimeout(scanPage, 1200);
     setTimeout(checkUpdate, 3000);
     setInterval(checkUpdate, 15 * 60000);

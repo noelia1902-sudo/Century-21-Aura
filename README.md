@@ -48,27 +48,18 @@ Cómo funciona el cargador:
 - **Marcador (cualquier navegador):** copia el contenido de `tampermonkey/bookmarklet.txt` (o pulsa **Copiar marcador** en el dashboard), crea un marcador con ese texto como URL y llámalo `C21Aura`. Dentro de 21Online escribe «C21Aura» en la barra de direcciones y tócalo. También descarga la última versión desde GitHub cada vez.
 
 ## 4. Uso diario
-C21 Aura queda **integrado en la página de 21Online** (no es una ventana flotante):
-- **🔑 Llave en la cabecera** de 21Online (escritorio y celular) y opción **C21 Aura** en el menú lateral. También con el atajo **Alt+K**.
-- Al tocarla se abre la sección **C21 Aura · Información de propiedades** al inicio del contenido de la página.
-- La insignia de la llave muestra cuántas propiedades hay capturadas (en rojo: pendientes de enviar; **⬆**: hay una actualización).
-
-Botones de la sección:
-- **Escanear página**: captura las propiedades visibles (tablas, tarjetas, fichas de detalle) y las respuestas de datos que carga la página.
-- **Recorrer páginas**: avanza página por página automáticamente capturando todo.
-- **Enviar a Supabase**: guarda/actualiza (sin duplicar; la clave es el ID de la propiedad).
-- **Tarjetas**: vista rápida y cómoda (ideal en celular), con buscador.
-- **Dashboard**: abre https://century-21-aura.vercel.app/ en otra pestaña.
-- **CSV**: descarga lo capturado.
-- **⚙ Configuración**: tu nombre (marca "mis propiedades" en el dashboard), modo rápido, filas por página, envío automático y **fondo de color**.
+- **🔑 Llave en la cabecera** de 21Online (escritorio y celular) y opción **Mi dashboard** en el menú lateral: con un clic **envía lo pendiente a Supabase y abre tu dashboard** (https://century-21-aura.vercel.app/) en otra pestaña.
+- No hay ventanas ni desplegables: el script **captura y envía solo** mientras navegas por 21Online (modo rápido: hasta 200 filas por página).
+- La insignia de la llave muestra cuántas propiedades hay capturadas (en rojo: pendientes de enviar).
+- El dashboard se actualiza solo al volver a su pestaña.
+- Herramientas avanzadas (recorrer todas las páginas, CSV, tarjetas, configuración): atajo **Alt+K** en computadora.
 
 ### Fondo verde
 El script pinta el fondo de 21Online de verde (`#cfe8d8`); tarjetas y tablas siguen en blanco. En **⚙ Configuración** puedes elegir otro tono con el selector de color, desactivarlo, o volver con **Verde original**.
 
 ### Versión y actualizaciones
-- La versión se ve junto al título (p. ej. `v1.5.0`) y en el pie de la sección (extractor, cargador y modo).
-- Cada 15 minutos (y con **Buscar actualización**) consulta `https://century-21-aura.vercel.app/version.json`.
-- Si hay una versión nueva aparece el botón **⬆ Actualizar a vX.Y.Z**: con un clic la descarga y recarga la página ya actualizada («✔ Actualizado de vA a vB»).
+- La versión se ve al pasar el mouse por la llave y en el menú lateral («Mi dashboard v1.7.0»).
+- Cada 15 minutos consulta `https://century-21-aura.vercel.app/version.json`; si hay versión nueva la **descarga sola** y se aplica en la siguiente página de 21Online que abras.
 - Para publicar una versión nueva: sube `@version` y `const VERSION` en `tampermonkey/c21-aura.user.js` (el build de Vercel falla si no coinciden).
 
 **Modo rápido** = pide hasta 200 filas por página a 21Online en lugar de 10, quita animaciones y el telón de carga, y hace las tablas desplazables en pantallas pequeñas.
