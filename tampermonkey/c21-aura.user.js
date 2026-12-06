@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.5.0
+// @version      1.6.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -32,6 +32,8 @@
     fastMode: true,       // más filas por página + sin animaciones
     perPage: 200,         // filas a pedir por página en las tablas
     autoSend: false,      // enviar a Supabase automáticamente tras cada captura
+    bgEnabled: true,      // fondo personalizado en 21Online
+    bgColor: '#cfe8d8',   // verde (basado en el verde corporativo #008a4f de 21Online)
     maxPages: 100,        // límite de páginas al recorrer
   };
 
@@ -42,7 +44,7 @@
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
 
   /* Versión (debe coincidir con @version de la cabecera) */
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const UPDATE_SOURCES = [
     'https://century-21-aura.vercel.app/c21-aura.user.js',
     'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
@@ -720,6 +722,26 @@
     input,select,textarea{font-size:16px!important}
   }`;
 
+  /* ------------------------------------------------------------------ *
+   *  Tema: fondo de la plataforma 21Online                              *
+   * ------------------------------------------------------------------ */
+  function themeCSS(color) {
+    return `
+    body,#kt_body,.d-flex.flex-column.flex-root,#kt_wrapper,.wrapper,#kt_content,.content,.page,.subheader,#kt_subheader{background-color:${color}!important}
+    .subheader{box-shadow:none!important}`;
+  }
+  function applyTheme() {
+    const root = document.head || document.documentElement;
+    if (!root) { document.addEventListener('readystatechange', applyTheme, { once: true }); return; }
+    let st = document.getElementById('c21aura-theme');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'c21aura-theme';
+      root.appendChild(st);
+    }
+    st.textContent = cfg.bgEnabled && /^#[0-9a-f]{3,8}$/i.test(cfg.bgColor || '') ? themeCSS(cfg.bgColor) : '';
+  }
+
   const ui = {
     el: null,
     mount() {
@@ -762,6 +784,9 @@
               </div>
               <div class="chk"><input type="checkbox" data-c="fastMode" id="c21fast"><label for="c21fast" style="margin:0">Modo rápido (más filas, sin animaciones)</label></div>
               <div class="chk"><input type="checkbox" data-c="autoSend" id="c21auto"><label for="c21auto" style="margin:0">Enviar automáticamente</label></div>
+              <div class="chk"><input type="checkbox" data-c="bgEnabled" id="c21bg"><label for="c21bg" style="margin:0">Fondo de color en 21Online</label>
+                <input type="color" data-c="bgColor" aria-label="Color de fondo" style="width:40px;height:28px;border:1px solid #e4e6ef;border-radius:6px;padding:0;background:none;cursor:pointer">
+                <button type="button" class="c21b" data-a="bgreset" style="min-height:28px;padding:3px 10px">Verde original</button></div>
             </details>
             <details><summary>Registro</summary><div class="c21-log" data-v="log"></div></details>
           </div>
@@ -776,6 +801,7 @@
         if (act === 'min') ui.toggle(false);
         if (act === 'update') { applyUpdate(); return; }
         if (act === 'check') { checkUpdate(true); return; }
+        if (act === 'bgreset') { cfg.bgColor = DEFAULTS.bgColor; cfg.bgEnabled = true; saveCfg(); applyTheme(); el.querySelector('[data-c=bgColor]').value = cfg.bgColor; el.querySelector('[data-c=bgEnabled]').checked = true; ui.status('Fondo verde restaurado'); return; }
         if (act === 'cards') { toggleCards(); return; }
         if (act === 'dash') { window.open(cfg.dashboardUrl || DEFAULTS.dashboardUrl, '_blank', 'noopener'); return; }
         if (act === 'scan') scanPage();
@@ -790,10 +816,12 @@
       el.querySelectorAll('[data-c]').forEach((inp) => {
         const k = inp.dataset.c;
         if (inp.type === 'checkbox') inp.checked = !!cfg[k]; else inp.value = cfg[k];
+        if (inp.type === 'color') inp.addEventListener('input', () => { cfg.bgColor = inp.value; applyTheme(); });
         inp.addEventListener('change', () => {
           cfg[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? Number(inp.value) : inp.value.trim();
           saveCfg();
           if (k === 'agentName') Object.values(store.items).forEach((i) => { i.data.captado_por = cfg.agentName || undefined; i.sent = false; });
+          if (k === 'bgColor' || k === 'bgEnabled') applyTheme();
           store.save(); ui.refresh(); ui.status('Configuración guardada');
         });
       });
@@ -1002,7 +1030,9 @@
    *  Arranque                                                           *
    * ------------------------------------------------------------------ */
   installHooks();
+  applyTheme(); // el fondo se aplica antes de que se pinte la página
   const boot = () => {
+    applyTheme();
     if (/\/login/.test(location.pathname)) return; // no estorbar en el login
     ui.mount();
     const from = GM.get('justUpdatedFrom', null);

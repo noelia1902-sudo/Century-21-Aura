@@ -60,7 +60,10 @@ Botones de la sección:
 - **Tarjetas**: vista rápida y cómoda (ideal en celular), con buscador.
 - **Dashboard**: abre https://century-21-aura.vercel.app/ en otra pestaña.
 - **CSV**: descarga lo capturado.
-- **⚙ Configuración**: tu nombre (marca "mis propiedades" en el dashboard), modo rápido, filas por página, envío automático.
+- **⚙ Configuración**: tu nombre (marca "mis propiedades" en el dashboard), modo rápido, filas por página, envío automático y **fondo de color**.
+
+### Fondo verde
+El script pinta el fondo de 21Online de verde (`#cfe8d8`); tarjetas y tablas siguen en blanco. En **⚙ Configuración** puedes elegir otro tono con el selector de color, desactivarlo, o volver con **Verde original**.
 
 ### Versión y actualizaciones
 - La versión se ve junto al título (p. ej. `v1.5.0`) y en el pie de la sección (extractor, cargador y modo).
