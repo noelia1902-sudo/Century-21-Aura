@@ -8,7 +8,9 @@ Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guar
 
 | Carpeta | Contenido |
 |---|---|
-| `tampermonkey/c21-aura.user.js` | Script que acelera 21Online y extrae las propiedades |
+| `tampermonkey/c21-aura-loader.user.js` | **Cargador**: se instala una vez y trae siempre la última versión desde GitHub |
+| `tampermonkey/c21-aura.user.js` | Extractor: acelera 21Online y extrae las propiedades |
+| `tampermonkey/bookmarklet.txt` | Marcador para celulares sin Tampermonkey |
 | `supabase/schema.sql` | Tabla `propiedades` + seguridad (RLS) |
 | `dashboard/` | Dashboard estático (HTML + JS, sin dependencias) |
 | `vercel.json` | Configuración de despliegue en Vercel |
@@ -22,15 +24,24 @@ Extrae tus propiedades de **21Online** (https://21online.century21.pe), las guar
 2. Deja todo por defecto (Vercel lee `vercel.json`) y pulsa **Deploy**.
 3. El dashboard queda en `https://<tu-proyecto>.vercel.app`, y el script en `https://<tu-proyecto>.vercel.app/c21-aura.user.js`.
 
-## 3. Instalar el extractor
+## 3. Instalar el extractor (con auto-actualización desde GitHub)
+Usa el **cargador**: se instala una sola vez y cada vez que abres 21Online toma la última versión del extractor desde este repositorio. No hace falta reinstalar cuando haya cambios.
+
 **Computadora:** instala la extensión [Tampermonkey](https://www.tampermonkey.net/) y abre
-`https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js`
-(o el enlace del dashboard) → **Instalar**.
+`https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura-loader.user.js`
+(o el enlace «cargador» del dashboard) → **Instalar**.
+
+> Instala **solo el cargador** (`c21-aura-loader.user.js`), no a la vez `c21-aura.user.js`, para que el extractor no se ejecute dos veces.
+
+Cómo funciona el cargador:
+- Ejecuta al instante la copia guardada del extractor (rápido, y funciona aunque GitHub no responda).
+- Cada 5 minutos como máximo consulta GitHub; si hay versión nueva, la guarda y avisa «recarga la página».
+- Busca primero en la rama `main` y, si no existe, en `claude/peaceful-faraday-u4civh` (se configura en `BRANCHES`).
 
 **Celular:**
-- **Android:** Firefox, Edge o Kiwi + Tampermonkey (mismo enlace). Chrome Android no admite extensiones → usa el marcador.
+- **Android:** Firefox, Edge o Kiwi + Tampermonkey (mismo cargador). Chrome Android no admite extensiones → usa el marcador.
 - **iPhone/iPad:** Safari + app *Userscripts* o Tampermonkey, o el marcador.
-- **Marcador (cualquier navegador):** en el dashboard, sección «Instalar el extractor», pulsa **Copiar marcador**, crea un marcador con ese texto como URL y llámalo `C21Aura`. Dentro de 21Online escribe «C21Aura» en la barra de direcciones y tócalo.
+- **Marcador (cualquier navegador):** copia el contenido de `tampermonkey/bookmarklet.txt` (o pulsa **Copiar marcador** en el dashboard), crea un marcador con ese texto como URL y llámalo `C21Aura`. Dentro de 21Online escribe «C21Aura» en la barra de direcciones y tócalo. También descarga la última versión desde GitHub cada vez.
 
 ## 4. Uso diario
 En 21Online aparece el panel **C21 Aura** (en celular, un botón redondo abajo a la derecha):

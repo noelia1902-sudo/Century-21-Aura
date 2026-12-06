@@ -256,9 +256,8 @@
   };
   if (localStorage.getItem('aura_theme')) document.documentElement.dataset.theme = localStorage.getItem('aura_theme');
 
-  // Marcador para celular: carga el extractor alojado junto a este dashboard
-  const scriptUrl = new URL('c21-aura.user.js', location.href).href;
-  $('#bm').value = `javascript:(function(){var s=document.createElement('script');s.src='${scriptUrl}?v='+Date.now();document.body.appendChild(s);})();`;
+  // Marcador para celular: descarga siempre la última versión del extractor desde GitHub
+  $('#bm').value = "javascript:(function(){var R='https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/',F='/tampermonkey/c21-aura.user.js',B=['main','claude/peaceful-faraday-u4civh'];function run(c){new Function(c)()}function go(i){if(i>=B.length){var c=localStorage.getItem('c21aura_code');if(c)run(c);else alert('C21 Aura: no se pudo descargar el extractor');return}fetch(R+B[i]+F+'?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(c){localStorage.setItem('c21aura_code',c);run(c)}).catch(function(){go(i+1)})}go(0)})();";
   $('#bm-copy').onclick = async () => {
     try { await navigator.clipboard.writeText($('#bm').value); $('#bm-copy').textContent = 'Copiado ✔'; }
     catch { $('#bm').select(); document.execCommand('copy'); $('#bm-copy').textContent = 'Copiado ✔'; }

@@ -1,5 +1,5 @@
 {
-  "buildCommand": "rm -rf dist && mkdir -p dist && cp -r dashboard/* dist/ && cp tampermonkey/c21-aura.user.js dist/",
+  "buildCommand": "rm -rf dist && mkdir -p dist && cp -r dashboard/* dist/ && cp tampermonkey/*.user.js dist/",
   "outputDirectory": "dist",
   "installCommand": "echo sin dependencias",
   "headers": [
