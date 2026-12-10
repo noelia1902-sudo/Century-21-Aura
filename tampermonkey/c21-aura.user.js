@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.9.0
+// @version      1.9.1
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -47,7 +47,7 @@
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
 
   /* Versión (debe coincidir con @version de la cabecera) */
-  const VERSION = '1.9.0';
+  const VERSION = '1.9.1';
   const UPDATE_SOURCES = [
     'https://century-21-aura.vercel.app/c21-aura.user.js',
     'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
@@ -133,7 +133,7 @@
     'idasesorvendedor', 'idasesorcomprador', 'idasesorexclusiva', 'idasesor', 'nombrevendedor', 'nombrecomprador', 'clienteexc', 'clientecierre',
     'tipooperaciontrans', 'tipopropiedadtrans', 'tipodecontratotrans', 'tipocont', 'tipocontr', 'tipocontrato', 'tipodecontrato', 'afiliadoscompartida', 'compartidocon', 'compartidoconc21']);
   // Datos personales de clientes: nunca se guardan
-  const PII = /e-?mail|correo|celular|telefono|tel(casa|ofna|efono)|^tel|whats|vendedor|comprador|cliente|propietario|dni|documento|nacimiento/i;
+  const PII = /e-?mail|correo|celular|telefono|tel(casa|ofna|efono)|^tel|whats|vendedor|comprador|cliente|propietario|dni|documento|nacimiento|apellido|estado ?civil|genero|g[eé]nero|representad|persona ?moral|razon ?social/i;
   const SKIP_PATHS = /^\/(clientes|contactos|desarrollos|pipelines|usuarios|agenda|calendario|tareas|leads|prospectos)(\/|$)/i;
 
   function mapKey(key) {
@@ -230,12 +230,23 @@
     return tokens.every((t) => who.includes(t));
   }
 
+  /** Registros de personas (clientes, propietarios, representantes): nunca se guardan. */
+  function isClient(flat) {
+    const keys = Object.keys(flat).map(norm);
+    const has = (re) => keys.some((k) => re.test(k));
+    const personal = has(/^(nombrepersonamoral|apellidop|apellidom|apellidopaterno|apellidomaterno|estadocivil|representadopor|etiquetas|fechanacimiento|genero)$/);
+    const property = has(/^(clave|precioventa|preciorenta|precio|tipopropiedad|subtipopropiedad|tipopro|subtipopro|m2|areaconstruida|superficie)$/);
+    return personal && !property;
+  }
+
   function normalize(raw, origen) {
     const flatAll = flatten(raw);
     const mine = !cfg.onlyMine || isMine(flatAll);
     if (!mine && !cfg.inventario) return null;
     const pageUrl = String(flatAll.url || flatAll.link || '');
     if (/\/(clientes|contactos|desarrollos|pipelines)\//i.test(pageUrl)) return null;
+    if (/\/(agregar|nuevo|nueva|crear|create)(\/|[?#]|$)/i.test(pageUrl)) return null; // formulario vacío de alta
+    if (isClient(flatAll)) return null; // registro de cliente/propietario (p. ej. el buscador de propietario)
     const flat = {};
     for (const [k, v] of Object.entries(flatAll)) if (!PII.test(k)) flat[k] = v;
     const rec = {};
@@ -509,6 +520,8 @@
       if (lb.closest('#c21aura-panel')) return;
       const target = (lb.htmlFor && document.getElementById(lb.htmlFor)) || lb.parentElement.querySelector('input:not([type=hidden]):not([type=checkbox]),select,textarea');
       if (!target) return;
+      // Casillas y opciones: solo cuentan si están marcadas (antes se leía su value "1" aunque estuvieran vacías)
+      if (target.type === 'checkbox' || target.type === 'radio') { if (target.checked) put(lb.textContent, 'Sí'); return; }
       const val = target.tagName === 'SELECT' ? clean(target.selectedOptions[0]) : target.value;
       put(lb.textContent, val);
     });
@@ -536,7 +549,7 @@
       const rec = normalize(o, 'tabla');
       if (rec && store.upsert(rec)) n++;
     }
-    const det = scrapeDetail();
+    const det = /\/(agregar|nuevo|nueva|crear|create)(\/|$)/i.test(location.pathname) ? null : scrapeDetail();
     if (det) {
       const rec = normalize(det, 'detalle');
       if (rec && store.upsert(rec)) n++;
