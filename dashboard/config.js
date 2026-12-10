@@ -6,4 +6,7 @@ window.AURA_CONFIG = {
   table: 'propiedades',
   // Dueña del dashboard: solo se muestran las propiedades cuyo asesor coincide con este nombre
   owner: 'Noelia Cuellar',
+  // Buscador de requerimientos
+  inventarioTable: 'inventario',
+  tipoCambio: 3.75, // soles por dólar
 };

@@ -58,6 +58,13 @@ Cómo funciona el cargador:
 - **Ingresaron hoy**: resumen arriba con cuántas propiedades ingresaron hoy (venta/alquiler, valor en US$ y S/) y la lista con hora. Si hoy no hubo, muestra las últimas ingresadas.
 - «Ingresó hoy» = su fecha de publicación en 21Online es hoy, o llegó hoy por primera vez al dashboard.
 
+### Buscador de requerimientos
+- Arriba del dashboard: **🔎 Buscar requerimiento**. Pega el pedido tal cual (ej. «casa en alquiler de 5-6 habitaciones, con cochera, presupuesto 4mil a 4500 soles. Zonas Los Olivos, SMP, San Miguel o aledañas») y pulsa **Leer pedido**: llena operación, tipo, habitaciones, cochera, presupuesto y zonas (entiende SMP, SJL, SJM, VMT, «aledañas»…).
+- Busca en el **inventario** (propiedades de otros asesores / inventario compartido que el extractor ve en 21Online, sin datos personales) y en tus propiedades.
+- Resultados en dos grupos: **Cumplen todo** y **Posibles** (cuando el listado no trae habitaciones/cochera/precio, se marcan «? verificar»). Si la moneda es distinta convierte con `tipoCambio` de `dashboard/config.js`.
+- Requiere ejecutar una vez `supabase/inventario.sql` (crea la tabla `inventario`).
+- Para llenarlo: abre el inventario compartido en 21Online con el extractor activo (Tampermonkey o el marcador en el celular) y recorre las páginas.
+
 ### Limpieza (una vez)
 Las versiones anteriores guardaron también clientes y propiedades de otros asesores. Ejecuta `supabase/limpieza.sql` en Supabase → SQL Editor para dejar solo tus propiedades y borrar datos personales.
 

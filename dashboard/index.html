@@ -88,6 +88,29 @@
   .dlg-bd dt{color:var(--text-secondary)}
   .dlg-bd dd{margin:0}
   .dlg-actions{display:flex;gap:8px;justify-content:flex-end;padding:0 18px 16px}
+  .buscar{margin-bottom:16px}
+  .buscar textarea{width:100%;border:1px solid var(--line);background:var(--surface-2);color:var(--text-primary);border-radius:8px;padding:10px;font:inherit;resize:vertical}
+  .bq-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+  .bq-row select,.bq-row input[type=number],.bq-row input[type=text]{border:1px solid var(--line);background:var(--surface-1);color:var(--text-primary);border-radius:8px;padding:7px 9px;font:inherit;min-height:38px}
+  .bq-row input[type=text]{flex:1 1 260px}
+  .bq-row input[type=number]{width:96px}
+  .bq-n input{width:64px!important;margin-left:4px}
+  .bq-chk{display:flex;align-items:center;gap:6px;min-height:38px}
+  .bq-price{display:inline-flex;gap:4px}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#1d1d1b;font-weight:600}
+  .bq-h{font-size:14px;margin:18px 0 8px}
+  .bq-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--surface-2)}
+  .bq-card.full{border-left:4px solid #0aac23}
+  .bq-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .bq-price-tag{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+  .bq-chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+  .chip{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--chip)}
+  .chip.ok{color:#006c10}
+  .chip.ver{color:#9a5b00}
+  .bq-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .bq-foot .btn{text-decoration:none;font-size:13px}
+  .bq-note{background:#fff4de;color:#7a4b00;border-radius:8px;padding:8px 10px}
+  .bq-small{font-size:12px;margin-top:12px}
   .today{margin-bottom:16px}
   .today-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .today-head h2{margin:0;font-size:15px}
@@ -117,6 +140,9 @@
     .filters input,.filters select{font-size:16px;flex:1 1 45%}
     .charts{grid-template-columns:1fr}
     .today-item{grid-template-columns:1fr auto}
+    .bq-row > *{flex:1 1 45%}
+    .bq-price{flex:1 1 100%} .bq-price input{flex:1}
+    .bq-row .btn{flex:1 1 100%;min-height:44px}
     .today-item .hr{grid-column:1/-1;min-width:0}
     .hide-sm{display:none}
   }
@@ -141,6 +167,8 @@
   </div>
 
   <div id="setup" hidden></div>
+
+  <section class="panel buscar" id="buscar" aria-label="Buscar requerimiento"></section>
 
   <section class="panel today" id="today" aria-label="Ingresaron hoy"></section>
 
@@ -182,5 +210,6 @@
 
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="buscar.js"></script>
 </body>
 </html>

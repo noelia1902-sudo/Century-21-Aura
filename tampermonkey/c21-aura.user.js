@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Century 21 Aura · Extractor 21Online → Supabase
 // @namespace    https://github.com/noelia1902-sudo/century-21-aura
-// @version      1.8.0
+// @version      1.9.0
 // @description  Acelera 21Online (más filas por página, sin animaciones), lo adapta al celular y extrae tus propiedades de forma ordenada hacia Supabase.
 // @match        https://21online.century21.pe/*
 // @run-at       document-start
@@ -29,7 +29,9 @@
     table: 'propiedades',
     dashboardUrl: 'https://century-21-aura.vercel.app/',
     agentName: 'Noelia Cuellar', // asesora dueña de las propiedades (se guarda en "captado_por")
-    onlyMine: true,       // capturar y enviar SOLO las propiedades de agentName
+    onlyMine: true,       // en "propiedades" solo van las de agentName
+    inventario: true,     // las demás (inventario compartido / oficina) van a la tabla "inventario" para el buscador
+    inventarioTable: 'inventario',
     fastMode: true,       // más filas por página + sin animaciones
     perPage: 200,         // filas a pedir por página en las tablas
     autoSend: true,       // enviar a Supabase automáticamente tras cada captura
@@ -45,7 +47,7 @@
   const cfg = Object.assign({}, DEFAULTS, GM.get('config', {}));
 
   /* Versión (debe coincidir con @version de la cabecera) */
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   const UPDATE_SOURCES = [
     'https://century-21-aura.vercel.app/c21-aura.user.js',
     'https://raw.githubusercontent.com/noelia1902-sudo/century-21-aura/main/tampermonkey/c21-aura.user.js',
@@ -57,6 +59,7 @@
     ? 'cargador' : typeof GM_getValue === 'function' ? 'tampermonkey' : 'marcador';
   const LOADER_VERSION = typeof C21_LOADER !== 'undefined' ? C21_LOADER.version : typeof GM_info !== 'undefined' && RUN_MODE === 'cargador' ? GM_info.script.version : null;
   const saveCfg = () => GM.set('config', cfg);
+  if (!cfg.migrated19) { cfg.inventario = true; cfg.inventarioTable = cfg.inventarioTable || 'inventario'; cfg.migrated19 = true; saveCfg(); }
   if (!cfg.migrated18) { // v1.8: solo las propiedades de Noelia Cuellar; limpiar capturas antiguas (incluían clientes)
     cfg.agentName = cfg.agentName || DEFAULTS.agentName; cfg.onlyMine = true; cfg.migrated18 = true; saveCfg();
     GM.set('items', {});
@@ -71,11 +74,12 @@
   const store = {
     items: GM.get('items', {}),   // c21_id -> { data, sent: bool }
     save() { GM.set('items', this.items); },
-    count() { return Object.keys(this.items).length; },
-    pending() { return Object.values(this.items).filter((i) => !i.sent).length; },
+    count() { return Object.values(this.items).filter((i) => (i.dest || 'propiedades') === 'propiedades').length; }, // la insignia cuenta solo las tuyas
+    pending() { return Object.values(this.items).filter((i) => !i.sent && (i.dest || 'propiedades') === 'propiedades').length; },
     clear() { this.items = {}; this.save(); },
     upsert(rec) {
       const weak = rec._weak; delete rec._weak;
+      const dest = rec._dest || 'propiedades'; delete rec._dest;
       // Deduplicar: la misma propiedad puede llegar por tabla (solo código) y por API (id real)
       if (rec.codigo) {
         const twinKey = Object.keys(this.items).find((k) => k !== rec.c21_id && this.items[k].data.codigo === rec.codigo);
@@ -89,7 +93,7 @@
       const merged = Object.assign({}, prev ? prev.data : {}, stripEmpty(rec));
       merged.raw = Object.assign({}, prev && prev.data.raw, rec.raw);
       const changed = !prev || JSON.stringify(prev.data) !== JSON.stringify(merged);
-      this.items[rec.c21_id] = { data: merged, sent: prev && !changed ? prev.sent : false, weak: prev ? prev.weak && weak : weak };
+      this.items[rec.c21_id] = { data: merged, sent: prev && !changed ? prev.sent : false, weak: prev ? prev.weak && weak : weak, dest: prev && prev.dest === 'propiedades' ? 'propiedades' : dest };
       return changed;
     },
   };
@@ -228,7 +232,8 @@
 
   function normalize(raw, origen) {
     const flatAll = flatten(raw);
-    if (cfg.onlyMine && !isMine(flatAll)) return null;
+    const mine = !cfg.onlyMine || isMine(flatAll);
+    if (!mine && !cfg.inventario) return null;
     const pageUrl = String(flatAll.url || flatAll.link || '');
     if (/\/(clientes|contactos|desarrollos|pipelines)\//i.test(pageUrl)) return null;
     const flat = {};
@@ -289,7 +294,12 @@
     if (!rec.c21_id) rec._weak = true;
     if (!rec.c21_id) rec.c21_id = rec.codigo || (rec.url && (rec.url.match(/\/(\d{3,})(?:[/?#]|$)/) || [])[1]) || 'h' + hash([rec.titulo, rec.direccion, rec.precio, rec.tipo].join('|'));
     rec.c21_id = String(rec.c21_id);
-    if (cfg.agentName && (!cfg.onlyMine || isMine(flatAll))) rec.captado_por = cfg.agentName;
+    if (cfg.agentName && mine) rec.captado_por = cfg.agentName;
+    // Las de otros asesores van al inventario (buscador de requerimientos), solo si parecen propiedades completas
+    if (!mine) {
+      if (!rec.operacion || !rec.direccion || (rec.precio == null && !rec.tipo) || !/\d/.test(rec.c21_id)) return null;
+      rec._dest = 'inventario';
+    }
     delete rec._monedaSimbolo;
     rec.origen = origen;
     rec.raw = flat;
@@ -625,14 +635,17 @@
     for (const it of pend) {
       const row = {};
       for (const c of COLUMNS) if (it.data[c] != null) row[c] = it.data[c];
+      const table = (it.dest || 'propiedades') === 'inventario' ? cfg.inventarioTable || 'inventario' : cfg.table;
       const sig = Object.keys(row).sort().join(',');
-      (groups[sig] = groups[sig] || []).push({ it, row });
+      const g = table + '|' + sig;
+      (groups[g] = groups[g] || []).push({ it, row });
     }
     let ok = 0, fail = 0, lastErr = '';
-    for (const [sig, list] of Object.entries(groups)) {
+    for (const [g, list] of Object.entries(groups)) {
+      const [table, sig] = g.split('|');
       for (let i = 0; i < list.length; i += 200) {
         const batch = list.slice(i, i + 200);
-        const url = `${cfg.supabaseUrl}/rest/v1/${cfg.table}?on_conflict=c21_id&columns=${encodeURIComponent(sig)}`;
+        const url = `${cfg.supabaseUrl}/rest/v1/${table}?on_conflict=c21_id&columns=${encodeURIComponent(sig)}`;
         try {
           const r = await http('POST', url, JSON.stringify(batch.map((b) => b.row)), { Prefer: 'resolution=merge-duplicates,return=minimal' });
           if (r.status >= 200 && r.status < 300) { batch.forEach((b) => (b.it.sent = true)); ok += batch.length; }
@@ -644,7 +657,7 @@
     sending = false;
     ui.refresh();
     if (fail) {
-      const hint = /PGRST205|does not exist|schema cache/.test(lastErr) ? ' → Falta crear la tabla: ejecuta supabase/schema.sql en Supabase.' : '';
+      const hint = /PGRST205|does not exist|schema cache/.test(lastErr) ? (/inventario/.test(lastErr) ? ' → Falta la tabla del inventario: ejecuta supabase/inventario.sql en Supabase.' : ' → Falta crear la tabla: ejecuta supabase/schema.sql en Supabase.') : '';
       ui.status(`⚠ ${ok} enviadas, ${fail} con error: ${lastErr}${hint}`, true);
     } else ui.status(`✔ ${ok} propiedades guardadas en Supabase · ábrelas con «📊 Dashboard»`);
   }
@@ -993,7 +1006,7 @@
     if (win) { try { win.document.title = 'C21 Aura'; win.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px;color:#555">Abriendo tu dashboard…</p>'; } catch { /* sin acceso */ } }
     document.querySelectorAll('.c21aura-topkey').forEach((k) => k.classList.add('busy'));
     try {
-      if (store.pending()) await Promise.race([sendToSupabase(), sleep(8000)]);
+      if (Object.values(store.items).some((i) => !i.sent)) await Promise.race([sendToSupabase(), sleep(8000)]);
     } catch { /* el dashboard se abre igual */ }
     document.querySelectorAll('.c21aura-topkey').forEach((k) => k.classList.remove('busy'));
     const target = url + (url.includes('?') ? '&' : '?') + 'from=21online&t=' + Date.now();
