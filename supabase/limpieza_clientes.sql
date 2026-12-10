@@ -8,10 +8,14 @@ where c21_id in ('182176', 'h1qd7sck')
    or (raw ? 'apellidoP' and not (raw ? 'clave' or raw ? 'Clave' or raw ? 'precioVenta'))
    or url ilike '%/propiedades/agregar%';
 
-delete from public.inventario
-where raw ? 'nombrePersonaMoral'
-   or (raw ? 'apellidoP' and not (raw ? 'clave' or raw ? 'Clave' or raw ? 'precioVenta'))
-   or url ilike '%/propiedades/agregar%';
+do $$ begin
+  if to_regclass('public.inventario') is not null then
+    delete from public.inventario
+    where raw ? 'nombrePersonaMoral'
+       or (raw ? 'apellidoP' and not (raw ? 'clave' or raw ? 'Clave' or raw ? 'precioVenta'))
+       or url ilike '%/propiedades/agregar%';
+  end if;
+end $$;
 
 -- Quita del borrador datos personales del propietario que quedaron en raw
 update public.propiedades
